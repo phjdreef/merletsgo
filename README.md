@@ -1,32 +1,95 @@
-# Zermelo Rooster
+# MeRoosterLet
 
-Een zelfstandige lokale webapp voor het actuele weekrooster van een leerling.
+Een lokale roosterapp met een React- en TypeScript-frontend, Tailwind CSS en een Node.js-server.
+
+## Raspberry Pi met Docker
+
+Gebruik 64-bit Raspberry Pi OS met desktop, internet en [Docker Engine](https://docs.docker.com/engine/install/raspberry-pi-os/). De image is voor `linux/arm64`. Controleer met `uname -m` of de Pi `aarch64` toont. De Pi moet rechtstreeks met het touchscreen en de scanner verbonden zijn.
+
+Start Docker en maak een map voor de persoonlijke koppeling:
+
+```sh
+sudo systemctl enable --now docker
+install -d -m 700 "$HOME/.zermelo-rooster"
+sudo docker pull ghcr.io/phjdreef/meroosterlet:latest
+sudo docker run -d --name meroosterlet \
+  --network host --restart unless-stopped \
+  --user "$(id -u):$(id -g)" -e HOME=/home/node \
+  -v "$HOME/.zermelo-rooster:/home/node/.zermelo-rooster" \
+  ghcr.io/phjdreef/meroosterlet:latest
+```
+
+Open op de Pi `http://127.0.0.1:3210` en koppel de app. Docker start de server opnieuw na een herstart, tenzij je de container zelf hebt gestopt. De koppeling blijft in `~/.zermelo-rooster` op de Pi staan, ook als je de container vervangt. De app is alleen op de Pi bereikbaar; hostnetwerk is nodig omdat de server op `127.0.0.1` luistert.
+
+### Het rooster automatisch tonen
+
+Schakel in Raspberry Pi Configuration of `raspi-config` automatisch aanmelden op de desktop in. Installeer daarna het kiosk-startscript voor de aangemelde gebruiker:
+
+```sh
+install -d "$HOME/.local/bin" "$HOME/.config/autostart"
+curl -fsSL https://raw.githubusercontent.com/phjdreef/zermelo-rooster/main/scripts/kiosk.sh \
+  -o "$HOME/.local/bin/meroosterlet-kiosk"
+chmod 700 "$HOME/.local/bin/meroosterlet-kiosk"
+printf '[Desktop Entry]\nType=Application\nName=MeRoosterLet\nExec="%s/.local/bin/meroosterlet-kiosk"\n' "$HOME" \
+  > "$HOME/.config/autostart/meroosterlet.desktop"
+```
+
+Na het aanmelden wacht het script maximaal twee minuten op de app en opent Chromium schermvullend. Hiervoor moeten Chromium en `curl` geïnstalleerd zijn. Sluit de kiosk met Alt+F4. Zonder desktop-aanmelding start wel de server, maar niet het browservenster.
+
+### Bijwerken
+
+Haal de nieuwe image op, stop en verwijder alleen de oude container en voer daarna het `docker run`-commando hierboven opnieuw uit:
+
+```sh
+sudo docker pull ghcr.io/phjdreef/meroosterlet:latest
+sudo docker stop meroosterlet
+sudo docker rm meroosterlet
+```
+
+De map met de koppeling blijft behouden. Controleer bij problemen `sudo docker logs meroosterlet`. Een GitHub Actions-workflow test en publiceert de ARM64-image bij wijzigingen op `main`.
 
 ## Starten
 
-Node.js 20 of nieuwer is vereist; extra pakketten zijn niet nodig.
+Node.js 22.18 of nieuwer en npm zijn vereist.
 
 ```sh
-cd /Users/pauldreef/Code/zermelo-rooster
+npm ci
 npm start
 ```
 
-Open het adres dat in de terminal verschijnt. Stop de app met Ctrl+C.
+De app wordt eerst gebouwd en is daarna beschikbaar op `http://127.0.0.1:3210`. Gebruik eventueel `PORT=3213 npm start` voor een andere poort. Stop de app met Ctrl+C.
+
+Per gebruikersaccount kan maar één instantie tegelijk draaien, ook bij gebruik van een andere poort. Na een geforceerde beëindiging kan het enkele seconden duren voordat een achtergebleven vergrendeling verloopt.
+
+## Ontwikkeling
+
+- `src/client/`: React-componenten, API-client en Tailwind-styling.
+- `src/server/`: lokale HTTP-server, tokenopslag en Zermelo-koppeling.
+- `src/shared/`: gedeelde types en gegevensvalidatie.
+- `test/`: tests voor de koppeling en de lokale server.
+
+Na een bronwijziging start je de app opnieuw met `npm start`; dit bouwt frontend en server opnieuw. Met `npm run build` controleer en bouw je de app zonder deze te starten. Met `npm run typecheck` controleer je alleen de types.
 
 ## Koppelen
 
-Vul de portalnaam in (bijvoorbeeld `school` voor `school.zportal.nl`) en gebruik een partner-autorisatiecode van de Zermelo-beheerder. Deze code is eenmalig. De app wisselt hem in en bewaart de token uitsluitend op de lokale server in `~/.zermelo-rooster/connection.json`, met beperkte bestandsrechten. De token staat niet in de browser en het rooster wordt niet opgeslagen. Ontkoppelen verwijdert het lokale bestand; een token intrekken doe je in Zermelo.
+Vul de portalnaam in (bijvoorbeeld `school` voor `school.zportal.nl`) en gebruik een partner-autorisatiecode van de Zermelo-beheerder. Spaties in een numerieke code worden automatisch verwijderd. De partnercode is eenmalig. De app wisselt hem in en bewaart de token uitsluitend op de lokale server in `~/.zermelo-rooster/connection.json`, met beperkte bestandsrechten. De token staat niet in de browser en het rooster wordt niet opgeslagen. Ontkoppelen verwijdert het lokale bestand; een token intrekken doe je in Zermelo.
 
-De app probeert persoonlijke koppelcodes op dezelfde manier in te wisselen. Zermelo documenteert deze methode publiekelijk voor partnercodes, niet voor persoonlijke appcodes: persoonlijke toegang en toegang tot andermans rooster zijn daarom **niet bevestigd** en hangen af van de rechten en ondersteuning van de school. Bij problemen is een partnerkoppeling met leesrechten voor `liveschedule` nodig.
+De app probeert persoonlijke koppelcodes op dezelfde manier in te wisselen. Als `liveschedule` toegang weigert, probeert de app `/api/v3/appointments` met de leerlingcode. Deze route is met een persoonlijke Merletcollege-koppeling getest. Het `user`-filter is door Zermelo echter als niet-ondersteund gedocumenteerd en kan veranderen. De app controleert of de leerling bij elke teruggegeven afspraak hoort; de beschikbaarheid hangt af van de rechten van het account.
 
-Kies voor een partnerkoppeling een beschikbaar roosterproject; de app haalt deze op via `/api/partners/~me`. Bij persoonlijke toegang kun je zo nodig zelf een project-ID invullen. Voer een leerlingcode en ISO-week in om het rooster op te halen. Rechten op de leerling en de gevraagde velden zijn vereist.
+Kies voor een partnerkoppeling onder **Instellingen** in de footer een beschikbaar roosterproject; de app haalt deze op via `/api/partners/~me`. Bij persoonlijke toegang kan de projectlijst niet beschikbaar zijn en kun je het project doorgaans leeg laten. Bij een leerlingnummer van tien cijfers haalt de app het rooster automatisch op; andere leerlingcodes kun je handmatig opvragen. Rechten op de leerling en de gevraagde velden zijn vereist. Als beide roosterroutes de toegang weigeren, meldt de app dat het rooster niet gevonden kan worden of dat je geen rechten hebt.
 
-De app luistert alleen op `127.0.0.1` en is bedoeld voor één lokale gebruiker. Het tokenbestand is niet versleuteld; gebruik de app daarom niet op een gedeeld account en beveilig je computer. De API-koppeling is nog niet met een echt schoolportal getest.
+Kies in de kalender een datum om de bijbehorende week te selecteren. Na het ophalen klapt de zoekopdracht in; met **Week terug** en **Week verder** bekijk je dezelfde leerling in een andere week. In de huidige week springt het rooster naar de huidige of eerstvolgende niet-uitgevallen afspraak. Bij een andere week begint het overzicht bovenaan. Lokalen worden duidelijk naast de afspraken getoond.
+
+Na 25 seconden zonder activiteit verdwijnt het rooster of de foutmelding en keert de app terug naar de invoer. Met **Volgende leerling** in de header kan dit ook direct. Het leerlingnummer wordt gewist en de huidige week geselecteerd; een gekozen roosterproject blijft behouden.
+
+Een barcodescanner die als toetsenbord een leerlingnummer van tien cijfers doorgeeft, kan direct worden gebruikt; een afsluitende Enter is toegestaan. Het leerlingcodeveld krijgt bij de start en na een reset automatisch de focus. Scan wanneer geen ander invoerveld actief is, of selecteer het leerlingcodeveld om daarin te scannen. Zonder pasje opent **Geen pasje?** een numeriek aanraaktoetsenbord; na tien cijfers wordt het rooster automatisch opgehaald.
+
+De app start standaard in het Nederlands. Kies onderaan bij de taalkeuze Nederlands of Engels; de keuze wordt lokaal in de browser onthouden. Roosterinhoud en eventuele foutdetails van Zermelo zelf blijven in hun oorspronkelijke taal. De appteksten en vertalingen staan in `src/shared/i18n.ts`.
+
+De app luistert alleen op `127.0.0.1` en is bedoeld voor één lokale gebruiker. Het tokenbestand is niet versleuteld; gebruik de app daarom niet op een gedeeld account en beveilig je computer.
 
 ## Testen
 
-```sh
-npm test
-```
+`npm test` bouwt de app en voert de tests uit.
 
-Bronnen: [authenticatie en autorisatie](https://docs.zportal.nl/docs/authentication_and_authorization.html), [liveschedule](https://docs.zportal.nl/docs/liveschedule.html), [API-formaat](https://docs.zportal.nl/docs/de_zermelo_api.html).
+Bronnen: [authenticatie en autorisatie](https://docs.zportal.nl/docs/authentication_and_authorization.html), [liveschedule](https://docs.zportal.nl/docs/liveschedule.html), [appointments](https://docs.zportal.nl/docs/appointments.html), [API-formaat](https://docs.zportal.nl/docs/de_zermelo_api.html).

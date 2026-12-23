@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  :root {
+    font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif;
+    color-scheme: light;
+    --background: #fff;
+    --foreground: #213b49;
+    --primary: #ffc928;
+    --primary-foreground: #563c08;
+    --secondary: #eef5f7;
+    --secondary-foreground: #164b69;
+    --muted-foreground: #738087;
+    --accent: #eef5f7;
+    --accent-foreground: #164b69;
+    --popover: #fff;
+    --popover-foreground: #213b49;
+    --destructive: #963d35;
+    --border: #d9e1e2;
+    --input: #d9e1e2;
+    --ring: #2c8399;
+  }
+  *, ::before, ::after { border-color: var(--border); }
+  body { margin: 0; min-width: 320px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: wait; }
+  :focus-visible { outline: 3px solid #19799d; outline-offset: 3px; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-[#f0dfd7] bg-white shadow-[0_6px_20px_rgba(81,45,34,0.07)]; }
+  .section-title { @apply text-lg font-bold tracking-tight text-[#1f4559]; }
+  .field-label { @apply grid min-w-0 gap-1 text-sm font-bold text-[#344e5b]; }
+  .field-hint { @apply font-normal text-[#819096]; }
+  .field { @apply min-h-11 w-full min-w-0 rounded-lg border border-[#d9e1e2] bg-white px-3 py-2 text-sm font-medium text-[#213b49] placeholder:text-[#a0aaad] focus:border-[#2c8399]; }
+  .button-primary { @apply inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#ffc928] px-5 py-2 text-sm font-bold text-[#563c08] transition-colors hover:bg-[#f5b910] disabled:opacity-60; }
+  .tag { @apply rounded-full px-2 py-1 text-[11px] font-bold; }
+}

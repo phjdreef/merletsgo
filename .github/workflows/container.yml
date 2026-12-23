@@ -1,0 +1,62 @@
+name: Publiceer Raspberry Pi-image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: raspberry-pi-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Bouw de ARM64-image
+        run: docker build --tag ghcr.io/phjdreef/meroosterlet:latest .
+      - name: Test de container en blijvende opslag
+        shell: bash
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/meroosterlet-test"
+          mkdir -m 700 "$data"
+          printf '%s' '{"portal":"school","token":"test-token"}' > "$data/connection.json"
+          chmod 600 "$data/connection.json"
+          trap 'docker rm -f meroosterlet-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name meroosterlet-smoke --network host \
+            --user "$(id -u):$(id -g)" -e HOME=/home/node \
+            -v "$data:/home/node/.zermelo-rooster" ghcr.io/phjdreef/meroosterlet:latest
+          check_app() {
+            curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
+              http://127.0.0.1:3210/ | grep -q 'MeRoosterLet'
+            curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
+              -H 'Origin: http://127.0.0.1:3210' -H 'Content-Type: application/json' \
+              -d '{}' http://127.0.0.1:3210/api/status \
+              | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { const r = JSON.parse(s); if (!r.connected || r.portal !== "school") process.exit(1); });'
+          }
+          check_app
+          docker restart meroosterlet-smoke
+          check_app
+      - name: Meld aan bij GitHub Packages
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publiceer de image
+        run: |
+          docker tag ghcr.io/phjdreef/meroosterlet:latest ghcr.io/phjdreef/meroosterlet:sha-${{ github.sha }}
+          docker push ghcr.io/phjdreef/meroosterlet:sha-${{ github.sha }}
+          docker push ghcr.io/phjdreef/meroosterlet:latest
