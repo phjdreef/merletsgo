@@ -205,7 +205,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-[#fff9f5] text-[#213b49]">
+    <div className="flex h-dvh flex-col bg-[#fff9f5] text-[#213b49]">
       <header className="shrink-0 bg-[#ef7064] px-3 py-2 sm:px-5">
         <div className="mx-auto max-w-6xl">
           <div className="flex items-center justify-between gap-2 rounded-xl bg-[#fff3ee] px-3 py-2 shadow-[0_4px_16px_rgba(114,52,43,0.1)] sm:px-4">

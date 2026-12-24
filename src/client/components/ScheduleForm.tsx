@@ -214,10 +214,10 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
             </div>
           </div>
           <div role="group" aria-label={t(language, "enterStudentNumber")} className="grid grid-cols-3 gap-2">
-            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => <Button key={digit} type="button" variant="secondary" className="h-16 rounded-lg text-2xl font-bold sm:h-[5.25rem] sm:text-4xl" onClick={() => appendDigit(digit)}>{digit}</Button>)}
-            <Button type="button" variant="secondary" className="h-16 rounded-lg bg-[#fff0eb] font-bold text-[#963d35] hover:bg-[#f9e1da] sm:h-[5.25rem]" onClick={() => { acceptStudent(""); studentInput.current?.focus(); }}>{t(language, "clearNumber")}</Button>
-            <Button type="button" variant="secondary" className="h-16 rounded-lg text-2xl font-bold sm:h-[5.25rem] sm:text-4xl" onClick={() => appendDigit("0")}>0</Button>
-            <Button type="button" variant="secondary" className="h-16 rounded-lg sm:h-[5.25rem]" aria-label={t(language, "backspace")} onClick={() => acceptStudent(student.slice(0, -1))}><Delete size={22} /></Button>
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => <Button key={digit} type="button" variant="secondary" className="h-16 rounded-lg text-2xl font-bold sm:h-21 sm:text-4xl" onClick={() => appendDigit(digit)}>{digit}</Button>)}
+            <Button type="button" variant="secondary" className="h-16 rounded-lg bg-[#fff0eb] font-bold text-[#963d35] hover:bg-[#f9e1da] sm:h-21" onClick={() => { acceptStudent(""); studentInput.current?.focus(); }}>{t(language, "clearNumber")}</Button>
+            <Button type="button" variant="secondary" className="h-16 rounded-lg text-2xl font-bold sm:h-21 sm:text-4xl" onClick={() => appendDigit("0")}>0</Button>
+            <Button type="button" variant="secondary" className="h-16 rounded-lg sm:h-21" aria-label={t(language, "backspace")} onClick={() => acceptStudent(student.slice(0, -1))}><Delete size={22} /></Button>
           </div>
         </div>
       </form>}
