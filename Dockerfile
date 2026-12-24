@@ -11,8 +11,8 @@ RUN APP_BUILD="$APP_BUILD" npm run build
 FROM node:24-bookworm-slim
 
 ARG APP_BUILD
-LABEL org.opencontainers.image.source="https://github.com/phjdreef/zermelo-rooster"
-LABEL org.opencontainers.image.description="MeRoosterLet voor Raspberry Pi"
+LABEL org.opencontainers.image.source="https://github.com/phjdreef/merletsgo"
+LABEL org.opencontainers.image.description="MerLet's Go! voor Raspberry Pi"
 ENV NODE_ENV=production
 ENV APP_BUILD=$APP_BUILD
 WORKDIR /app

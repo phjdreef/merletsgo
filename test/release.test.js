@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 test("versiecommando's bouwen en pushen alleen vanaf een schone main", { timeout: 60000 }, async () => {
-  const dir = await mkdtemp(join(tmpdir(), "meroosterlet-release-"));
+  const dir = await mkdtemp(join(tmpdir(), "merletsgo-release-"));
   const app = join(dir, "app");
   const remote = join(dir, "remote.git");
   const script = resolve("scripts/release.js");

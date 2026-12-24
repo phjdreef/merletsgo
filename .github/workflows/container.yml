@@ -25,43 +25,115 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Bouw de ARM64-image
-        run: docker build --build-arg APP_BUILD=${{ github.sha }} --tag ghcr.io/phjdreef/meroosterlet:latest .
+        run: docker build --build-arg APP_BUILD=${{ github.sha }} --tag ghcr.io/phjdreef/merletsgo:latest .
       - name: Test de container en blijvende opslag
         shell: bash
         run: |
           set -euo pipefail
-          data="$RUNNER_TEMP/meroosterlet-test"
+          data="$RUNNER_TEMP/merletsgo-test"
           mkdir -m 700 "$data"
           printf '%s' '{"portal":"school","token":"test-token"}' > "$data/connection.json"
           chmod 600 "$data/connection.json"
-          trap 'docker rm -f meroosterlet-smoke >/dev/null 2>&1 || true' EXIT
-          docker run -d --name meroosterlet-smoke --network host \
+          trap 'docker rm -f merletsgo-smoke merletsgo-legacy >/dev/null 2>&1 || true' EXIT
+          docker run -d --name merletsgo-smoke --network host \
             --user "$(id -u):$(id -g)" -e HOME=/home/node \
-            -v "$data:/home/node/.zermelo-rooster" ghcr.io/phjdreef/meroosterlet:latest
+            -v "$data:/home/node/.merletsgo" ghcr.io/phjdreef/merletsgo:latest
           check_app() {
             curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
-              http://127.0.0.1:3210/ | grep -q 'MeRoosterLet'
+              http://127.0.0.1:3210/ | grep -q "MerLet's Go!"
             curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
               -H 'Origin: http://127.0.0.1:3210' -H 'Content-Type: application/json' \
               -d '{}' http://127.0.0.1:3210/api/status \
               | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { const r = JSON.parse(s); if (!r.connected || r.portal !== "school") process.exit(1); });'
           }
           check_app
-          docker restart meroosterlet-smoke
+          docker restart merletsgo-smoke
           check_app
+          docker rm -f merletsgo-smoke
+          docker run -d --name merletsgo-legacy --network host \
+            --user "$(id -u):$(id -g)" -e HOME=/home/node \
+            -v "$data:/home/node/.zermelo-rooster" ghcr.io/phjdreef/merletsgo:latest
+          check_app
+          curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:3210' \
+            -H 'Content-Type: application/json' \
+            -d '{"language":"nl","inactivitySeconds":10,"project":"","selectedProject":""}' \
+            http://127.0.0.1:3210/api/settings/save >/dev/null
+          test -f "$data/settings.json"
+          docker restart merletsgo-legacy
+          check_app
+      - name: Test migratie van bestaande Pi-installatie
+        shell: bash
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/merletsgo-migration-home"
+          bin="$RUNNER_TEMP/merletsgo-migration-bin"
+          mkdir -p "$home/.zermelo-rooster" "$bin"
+          chmod 700 "$home/.zermelo-rooster"
+          printf '%s' '{"portal":"school","token":"test-token"}' > "$home/.zermelo-rooster/connection.json"
+          chmod 600 "$home/.zermelo-rooster/connection.json"
+          trap 'docker rm -f meroosterlet meroosterlet-before-merletsgo merletsgo >/dev/null 2>&1 || true; sudo rm -f /opt/merletsgo/compose.yaml /opt/merletsgo/update.sh /etc/merletsgo.env /etc/systemd/system/merletsgo-update.service /etc/systemd/system/merletsgo-update.timer; sudo rmdir /opt/merletsgo 2>/dev/null || true' EXIT
+          docker run -d --name meroosterlet --network host \
+            --user "$(id -u):$(id -g)" -e HOME=/home/node \
+            -v "$home/.zermelo-rooster:/home/node/.zermelo-rooster" ghcr.io/phjdreef/merletsgo:latest
+          cat > "$bin/curl" <<'EOF'
+          #!/bin/sh
+          set -eu
+          case "$2" in
+            */compose.yaml) file=compose.yaml ;;
+            */scripts/update.sh) file=scripts/update.sh ;;
+            */deploy/merletsgo-update.service) file=deploy/merletsgo-update.service ;;
+            */deploy/merletsgo-update.timer) file=deploy/merletsgo-update.timer ;;
+            *) exit 1 ;;
+          esac
+          cp "$GITHUB_WORKSPACE/$file" "$4"
+          EOF
+          cat > "$bin/sudo" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            systemctl)
+              case "$2" in
+                is-enabled) [ "$4" = meroosterlet-update.timer ]; exit ;;
+                is-active) exit 1 ;;
+                *) exit 0 ;;
+              esac ;;
+            docker)
+              case "$*" in
+                *" pull") exit 0 ;;
+                *" up -d "*) if [ "${MIGRATION_FAIL:-0}" = 1 ]; then exit 1; fi ;;
+              esac
+              shift
+              exec "$REAL_DOCKER" "$@" ;;
+            *) exec /usr/bin/sudo "$@" ;;
+          esac
+          EOF
+          chmod +x "$bin/curl" "$bin/sudo"
+          export REAL_DOCKER="$(command -v docker)"
+          if HOME="$home" PATH="$bin:$PATH" MIGRATION_FAIL=1 sh scripts/install-updates.sh; then
+            echo "De migratie had moeten mislukken." >&2
+            exit 1
+          fi
+          test "$(docker inspect --format '{{.State.Running}}' meroosterlet)" = true
+          test "$(readlink -f "$home/.zermelo-rooster")" = "$home/.merletsgo"
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
+            -H 'Origin: http://127.0.0.1:3210' -H 'Content-Type: application/json' \
+            -d '{}' http://127.0.0.1:3210/api/status \
+            | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { if (!JSON.parse(s).connected) process.exit(1); });'
+          HOME="$home" PATH="$bin:$PATH" sh scripts/install-updates.sh
+          test "$(docker inspect --format '{{.State.Running}}' merletsgo)" = true
+          test -f "$home/.merletsgo/connection.json"
       - name: Test automatisch bijwerken en terugzetten
         shell: bash
         run: |
           set -euo pipefail
-          export MEROOSTERLET_UID="$(id -u)" MEROOSTERLET_GID="$(id -g)"
-          export MEROOSTERLET_DATA_DIR="$RUNNER_TEMP/meroosterlet-update-test"
-          mkdir -m 700 "$MEROOSTERLET_DATA_DIR"
-          printf '%s' '{"portal":"school","token":"test-token"}' > "$MEROOSTERLET_DATA_DIR/connection.json"
-          chmod 600 "$MEROOSTERLET_DATA_DIR/connection.json"
-          trap 'docker rm -f meroosterlet >/dev/null 2>&1 || true' EXIT
-          docker build --build-arg APP_BUILD=previous --tag meroosterlet-test-previous .
-          MEROOSTERLET_IMAGE=meroosterlet-test-previous docker compose up -d --wait --wait-timeout 60
-          good="$(docker image inspect --format '{{.Id}}' ghcr.io/phjdreef/meroosterlet:latest)"
+          export MERLETSGO_UID="$(id -u)" MERLETSGO_GID="$(id -g)"
+          export MERLETSGO_DATA_DIR="$RUNNER_TEMP/merletsgo-update-test"
+          mkdir -m 700 "$MERLETSGO_DATA_DIR"
+          printf '%s' '{"portal":"school","token":"test-token"}' > "$MERLETSGO_DATA_DIR/connection.json"
+          chmod 600 "$MERLETSGO_DATA_DIR/connection.json"
+          trap 'docker rm -f merletsgo >/dev/null 2>&1 || true' EXIT
+          docker build --build-arg APP_BUILD=previous --tag merletsgo-test-previous .
+          MERLETSGO_IMAGE=merletsgo-test-previous docker compose up -d --wait --wait-timeout 60
+          good="$(docker image inspect --format '{{.Id}}' ghcr.io/phjdreef/merletsgo:latest)"
           export REAL_DOCKER="$(command -v docker)"
           mkdir -p "$RUNNER_TEMP/update-bin"
           cat > "$RUNNER_TEMP/update-bin/docker" <<'EOF'
@@ -71,21 +143,21 @@ jobs:
           EOF
           chmod +x "$RUNNER_TEMP/update-bin/docker"
           PATH="$RUNNER_TEMP/update-bin:$PATH" sh scripts/update.sh
-          test "$(docker inspect --format '{{.Image}}' meroosterlet)" = "$good"
+          test "$(docker inspect --format '{{.Image}}' merletsgo)" = "$good"
           curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:3210' \
             -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3210/api/status \
             | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { const r = JSON.parse(s); if (!r.connected || r.portal !== "school") process.exit(1); });'
-          docker build -t ghcr.io/phjdreef/meroosterlet:latest -f - . <<'EOF'
-          FROM ghcr.io/phjdreef/meroosterlet:latest
+          docker build -t ghcr.io/phjdreef/merletsgo:latest -f - . <<'EOF'
+          FROM ghcr.io/phjdreef/merletsgo:latest
           CMD ["node", "-e", "process.exit(1)"]
           EOF
           if PATH="$RUNNER_TEMP/update-bin:$PATH" sh scripts/update.sh; then
             echo "De foutieve update had moeten mislukken." >&2
             exit 1
           fi
-          test "$(docker inspect --format '{{.Image}}' meroosterlet)" = "$good"
+          test "$(docker inspect --format '{{.Image}}' merletsgo)" = "$good"
           curl --fail --silent --show-error http://127.0.0.1:3210/ >/dev/null
-          docker tag "$good" ghcr.io/phjdreef/meroosterlet:latest
+          docker tag "$good" ghcr.io/phjdreef/merletsgo:latest
       - name: Meld aan bij GitHub Packages
         uses: docker/login-action@v3
         with:
@@ -94,6 +166,10 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publiceer de image
         run: |
-          docker tag ghcr.io/phjdreef/meroosterlet:latest ghcr.io/phjdreef/meroosterlet:sha-${{ github.sha }}
+          docker tag ghcr.io/phjdreef/merletsgo:latest ghcr.io/phjdreef/merletsgo:sha-${{ github.sha }}
+          docker push ghcr.io/phjdreef/merletsgo:sha-${{ github.sha }}
+          docker push ghcr.io/phjdreef/merletsgo:latest
+          docker tag ghcr.io/phjdreef/merletsgo:latest ghcr.io/phjdreef/meroosterlet:sha-${{ github.sha }}
+          docker tag ghcr.io/phjdreef/merletsgo:latest ghcr.io/phjdreef/meroosterlet:latest
           docker push ghcr.io/phjdreef/meroosterlet:sha-${{ github.sha }}
           docker push ghcr.io/phjdreef/meroosterlet:latest

@@ -1,65 +1,77 @@
-# MeRoosterLet
+# MerLet's Go!
 
 Een lokale roosterapp met een React- en TypeScript-frontend, Tailwind CSS en een Node.js-server.
 
-## Raspberry Pi met Docker
+## Raspberry Pi installeren
 
-Gebruik 64-bit Raspberry Pi OS met desktop, internet en [Docker Engine](https://docs.docker.com/engine/install/raspberry-pi-os/). De image is voor `linux/arm64`. Controleer met `uname -m` of de Pi `aarch64` toont. De Pi moet rechtstreeks met het touchscreen en de scanner verbonden zijn.
-
-Start Docker en maak een map voor de persoonlijke koppeling:
+Gebruik Raspberry Pi OS **64-bit met desktop** op basis van Bookworm of Trixie, met internet, een touchscreen en een scanner. Raspberry Pi OS Lite wordt niet ondersteund. De Raspberry Pi 3 Model B kan worden gebruikt, maar heeft slechts 1 GB geheugen. Controleer de architectuur:
 
 ```sh
+dpkg --print-architecture
+```
+
+Dit moet `arm64` tonen. Meld je op de Pi aan als de gebruiker die de kiosk moet draaien; gebruik **geen** root-shell. Voer deze commando's uit in een terminal:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl
+curl -fsSL https://raw.githubusercontent.com/phjdreef/merletsgo/main/scripts/install.sh \
+  -o "$HOME/merletsgo-install.sh"
+sh "$HOME/merletsgo-install.sh"
+```
+
+Je kunt bij `sudo` om je eigen wachtwoord worden gevraagd. Het script installeert Chromium en, als Docker nog ontbreekt, Docker Engine en de Compose-plugin. Het start de app, schakelt de dagelijkse updatecontrole in en stelt Chromium en de desktop in voor automatisch starten. Het verwijdert geen conflicterende Docker-pakketten; bij een bestaande afwijkende installatie stopt het met een melding.
+
+**Let op:** automatisch aanmelden geeft iedereen met fysieke toegang direct toegang tot dit gebruikersaccount. Chromium gebruikt `--password-store=basic` tegen keyringmeldingen; sla geen wachtwoorden op in deze browser.
+
+Herstart na een geslaagde installatie:
+
+```sh
+sudo reboot
+```
+
+Na het aanmelden opent Chromium de app schermvullend. De eerste keer koppel je Zermelo met een persoonlijke koppelcode of partnercode. De app is alleen op de Pi bereikbaar via `http://127.0.0.1:3210`. Sluit de kiosk met Alt+F4. Het kioskvenster wacht bij het opstarten maximaal twee minuten op de app.
+
+### Chromium en Docker: gebruikte commando's
+
+Het [installatiescript](./scripts/install.sh) voert onderstaande stappen zelf uit. Ze zijn ter informatie; voer ze niet nogmaals uit als het script is geslaagd. Voor Docker volgt het script de [officiële Debian-instructies](https://docs.docker.com/engine/install/debian/) voor `arm64`.
+
+```sh
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl chromium
+sudo install -d -m 755 /etc/apt/keyrings
+key="$(mktemp)"
+curl -fsSL https://download.docker.com/linux/debian/gpg -o "$key"
+sudo install -m 644 "$key" /etc/apt/keyrings/docker.asc
+rm -f "$key"
+. /etc/os-release
+printf 'Types: deb\nURIs: https://download.docker.com/linux/debian\nSuites: %s\nComponents: stable\nArchitectures: arm64\nSigned-By: /etc/apt/keyrings/docker.asc\n' "$VERSION_CODENAME" \
+  | sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo systemctl enable --now docker
-install -d -m 700 "$HOME/.zermelo-rooster"
-sudo docker pull ghcr.io/phjdreef/meroosterlet:latest
-sudo docker run -d --name meroosterlet \
-  --network host --restart unless-stopped \
-  --user "$(id -u):$(id -g)" -e HOME=/home/node \
-  -v "$HOME/.zermelo-rooster:/home/node/.zermelo-rooster" \
-  ghcr.io/phjdreef/meroosterlet:latest
 ```
 
-Open op de Pi `http://127.0.0.1:3210` en koppel de app. Docker start de server opnieuw na een herstart, tenzij je de container zelf hebt gestopt. De koppeling blijft in `~/.zermelo-rooster` op de Pi staan, ook als je de container vervangt. De app is alleen op de Pi bereikbaar; hostnetwerk is nodig omdat de server op `127.0.0.1` luistert.
+Daarna haalt het script de [Compose-configuratie](./compose.yaml) en [update-installatie](./scripts/install-updates.sh) op, start de container, stelt een systemd-timer in en maakt de kioskstart en LightDM-autologin aan. De container gebruikt hostnetwerk omdat de server alleen op `127.0.0.1` luistert.
 
-### Het rooster automatisch tonen
+### Bestaande MeRoosterLet-installatie
 
-Schakel in Raspberry Pi Configuration of `raspi-config` automatisch aanmelden op de desktop in. Installeer daarna het kiosk-startscript voor de aangemelde gebruiker:
+Voer dezelfde installatiecommando's hierboven uit als dezelfde Pi-gebruiker. Het script stopt de standaardcontainer tijdelijk, verplaatst `~/.zermelo-rooster` naar `~/.merletsgo` en laat een compatibiliteitslink achter. De koppeling en instellingen blijven behouden. De oude timer en kioskstart worden vervangen. Als beide opslagmappen al afzonderlijk bestaan of de container afwijkt van de standaardinstallatie, stopt het script zonder de gegevens samen te voegen. Start na afloop de Pi opnieuw op.
 
-```sh
-install -d "$HOME/.local/bin" "$HOME/.config/autostart"
-curl -fsSL https://raw.githubusercontent.com/phjdreef/zermelo-rooster/main/scripts/kiosk.sh \
-  -o "$HOME/.local/bin/meroosterlet-kiosk"
-chmod 700 "$HOME/.local/bin/meroosterlet-kiosk"
-printf '[Desktop Entry]\nType=Application\nName=MeRoosterLet\nExec="%s/.local/bin/meroosterlet-kiosk"\n' "$HOME" \
-  > "$HOME/.config/autostart/meroosterlet.desktop"
-```
+Voor bestaande Pi's blijft de oude image `ghcr.io/phjdreef/meroosterlet` voorlopig beschikbaar, zodat zij updates kunnen ontvangen totdat de migratie is uitgevoerd. Na de migratie gebruikt de Pi `ghcr.io/phjdreef/merletsgo`.
 
-Na het aanmelden wacht het script maximaal twee minuten op de app en opent Chromium schermvullend. Hiervoor moeten Chromium en `curl` geïnstalleerd zijn. Chromium gebruikt `--password-store=basic` om keyringmeldingen te voorkomen; sla daarom geen wachtwoorden op in deze browser. Sluit de kiosk met Alt+F4. Zonder desktop-aanmelding start wel de server, maar niet het browservenster.
-
-### Automatisch bijwerken
-
-Installeer eenmalig de automatische updatecontrole als de Pi-gebruiker. Hiervoor zijn Docker Compose (`docker compose version`), `curl`, `sudo` en systemd nodig. Het script controleert de bestaande standaardcontainer en zet deze om naar een Compose-installatie; de koppeling en instellingen blijven in dezelfde map staan.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/phjdreef/zermelo-rooster/main/scripts/install-updates.sh \
-  -o "$HOME/meroosterlet-install-updates.sh"
-sh "$HOME/meroosterlet-install-updates.sh"
-```
-
-Het script is bedoeld voor de hierboven beschreven standaardinstallatie. Afwijkende containers worden niet automatisch overgezet. Sluit na deze eenmalige installatie alle Chromium-vensters en meld opnieuw aan, zodat het nieuwste kiosk-script en de automatische paginavernieuwing actief zijn. Als het kiosk-script al eerder geïnstalleerd was, voer dan eerst de download- en `chmod`-commando's uit de vorige sectie opnieuw uit.
+### Updates en probleemdiagnose
 
 De Pi controleert elke dag om 03:00 op een nieuwe image, inclusief major-versies. Was de Pi toen uit, dan volgt de controle na het opstarten. Alleen bij een nieuwe image herstart de app kort; de pagina wordt na inactiviteit automatisch vernieuwd. Bij een mislukte start probeert de updater de vorige image terug te zetten. Een bewust gestopte container wordt niet door de updatecontrole gestart. De controle werkt de app-image bij, niet de afzonderlijk geïnstalleerde kiosk- en updatescripts.
 
-Voor een handmatige controle of probleemdiagnose:
-
 ```sh
-sudo systemctl start meroosterlet-update.service
-sudo systemctl status meroosterlet-update.timer
-sudo journalctl -u meroosterlet-update.service -n 100 --no-pager
-sudo docker logs meroosterlet
+sudo systemctl start merletsgo-update.service
+sudo systemctl status merletsgo-update.timer
+sudo journalctl -u merletsgo-update.service -n 100 --no-pager
+sudo docker logs merletsgo
 ```
 
-Een GitHub Actions-workflow test en publiceert de ARM64-image bij wijzigingen op `main`.
+GitHub Actions test en publiceert de ARM64-image bij wijzigingen op `main`.
 
 ## Starten
 
@@ -87,7 +99,9 @@ Een release maak je vanaf een schone `main`-branch met `npm run version:patch`, 
 
 ## Koppelen
 
-Vul de portalnaam in (bijvoorbeeld `school` voor `school.zportal.nl`) en gebruik een partner-autorisatiecode van de Zermelo-beheerder. Spaties in een numerieke code worden automatisch verwijderd. De partnercode is eenmalig. De app wisselt hem in en bewaart de token uitsluitend op de lokale server in `~/.zermelo-rooster/connection.json`, met beperkte bestandsrechten. De token staat niet in de browser en het rooster wordt niet opgeslagen. Ontkoppelen verwijdert het lokale bestand; een token intrekken doe je in Zermelo.
+Vul de portalnaam in (bijvoorbeeld `school` voor `school.zportal.nl`) en gebruik een partner-autorisatiecode van de Zermelo-beheerder. Spaties in een numerieke code worden automatisch verwijderd. De partnercode is eenmalig. De app wisselt hem in en bewaart de token uitsluitend op de lokale server in `~/.merletsgo/connection.json`, met beperkte bestandsrechten. De token staat niet in de browser en het rooster wordt niet opgeslagen. Ontkoppelen verwijdert het lokale bestand; een token intrekken doe je in Zermelo.
+
+Een bestaande lokale installatie blijft de oude map `~/.zermelo-rooster` gebruiken zolang `~/.merletsgo` nog niet bestaat.
 
 De app probeert persoonlijke koppelcodes op dezelfde manier in te wisselen. Als `liveschedule` toegang weigert, probeert de app `/api/v3/appointments` met de leerlingcode. Deze route is met een persoonlijke Merletcollege-koppeling getest. Het `user`-filter is door Zermelo echter als niet-ondersteund gedocumenteerd en kan veranderen. De app controleert of de leerling bij elke teruggegeven afspraak hoort; de beschikbaarheid hangt af van de rechten van het account.
 
@@ -99,7 +113,7 @@ Na standaard 10 seconden zonder activiteit verdwijnt het rooster of de foutmeldi
 
 Een barcodescanner die als toetsenbord een leerlingnummer van tien cijfers doorgeeft, kan direct worden gebruikt; een afsluitende Enter is toegestaan. Het leerlingcodeveld krijgt bij de start en na een reset automatisch de focus. Scan wanneer geen ander invoerveld actief is, of selecteer het leerlingcodeveld om daarin te scannen. Zonder pasje opent **Geen pasje?** een numeriek aanraaktoetsenbord; na tien cijfers wordt het rooster automatisch opgehaald.
 
-De app start standaard in het Nederlands. Kies onderaan bij de taalkeuze Nederlands of Engels. De taal, wachttijd en het roosterproject worden lokaal op de server opgeslagen in `~/.zermelo-rooster/settings.json` en blijven na een herstart behouden. Ontkoppelen wist het gekozen roosterproject. Roosterinhoud en eventuele foutdetails van Zermelo zelf blijven in hun oorspronkelijke taal. De appteksten en vertalingen staan in `src/shared/i18n.ts`.
+De app start standaard in het Nederlands. Kies onderaan bij de taalkeuze Nederlands of Engels. De taal, wachttijd en het roosterproject worden lokaal op de server opgeslagen in `~/.merletsgo/settings.json` en blijven na een herstart behouden. Ontkoppelen wist het gekozen roosterproject. Roosterinhoud en eventuele foutdetails van Zermelo zelf blijven in hun oorspronkelijke taal. De appteksten en vertalingen staan in `src/shared/i18n.ts`.
 
 De app luistert alleen op `127.0.0.1` en is bedoeld voor één lokale gebruiker. Het tokenbestand is niet versleuteld; gebruik de app daarom niet op een gedeeld account en beveilig je computer.
 

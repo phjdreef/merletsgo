@@ -4,7 +4,7 @@ set -eu
 fail() {
   printf '%s\n' "$1" >&2
   if command -v notify-send >/dev/null 2>&1; then
-    notify-send MeRoosterLet "$1" || true
+    notify-send "MerLet's Go!" "$1" || true
   fi
   exit 1
 }
@@ -22,7 +22,7 @@ url=http://127.0.0.1:3210/
 attempt=0
 until curl --fail --silent --show-error --max-time 2 "$url" >/dev/null 2>&1; do
   attempt=$((attempt + 1))
-  [ "$attempt" -lt 60 ] || fail "MeRoosterLet is niet bereikbaar op $url."
+  [ "$attempt" -lt 60 ] || fail "MerLet's Go! is niet bereikbaar op $url."
   sleep 2
 done
 

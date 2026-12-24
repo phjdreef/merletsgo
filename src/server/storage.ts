@@ -2,12 +2,15 @@ import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promi
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { isRecord, isSettings } from "../shared/types.js";
 import { LocalizedError } from "../shared/i18n.js";
 import type { Connection, Settings } from "../shared/types.js";
 import { portalUrl } from "./zermelo.js";
 
-const storageDir = join(homedir(), ".zermelo-rooster");
+const newStorageDir = join(homedir(), ".merletsgo");
+const legacyStorageDir = join(homedir(), ".zermelo-rooster");
+export const storageDir = existsSync(newStorageDir) || !existsSync(legacyStorageDir) ? newStorageDir : legacyStorageDir;
 const storageFile = join(storageDir, "connection.json");
 const settingsFile = join(storageDir, "settings.json");
 

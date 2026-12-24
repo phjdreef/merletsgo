@@ -13,12 +13,13 @@ import { useSettings } from "./lib/useSettings.js";
 import { useAppUpdates } from "./lib/useAppUpdates.js";
 import * as api from "./lib/api.js";
 
-const languageStorageKey = "zermelo-rooster-language";
+const languageStorageKey = "merletsgo-language";
+const legacyLanguageStorageKey = "zermelo-rooster-language";
 const reloadApp = () => window.location.reload();
 
 function initialLanguage(): Language {
   try {
-    return localStorage.getItem(languageStorageKey) === "en" ? "en" : "nl";
+    return (localStorage.getItem(languageStorageKey) ?? localStorage.getItem(legacyLanguageStorageKey)) === "en" ? "en" : "nl";
   } catch (error) {
     console.error("Language preference could not be read:", error);
     return "nl";

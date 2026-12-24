@@ -265,7 +265,7 @@ test("taalkeuze vertaalt ook bestaande fouten, bewaart invoer en wordt onthouden
   });
   const firstRender = render(React.createElement(App));
   const student = await screen.findByLabelText("Leerlingcode");
-  assert.equal(document.title, "MeRoosterLet");
+  assert.equal(document.title, "MerLet's Go!");
   assert.ok(screen.getByText("Scan je pas, check je rooster"));
   fireEvent.change(student, { target: { value: "1234567890" } });
   assert.match((await screen.findByRole("alert")).textContent, /rooster kan niet worden gevonden/);
@@ -274,9 +274,9 @@ test("taalkeuze vertaalt ook bestaande fouten, bewaart invoer en wordt onthouden
   assert.match(screen.getByRole("alert").textContent, /timetable could not be found/);
   assert.equal(screen.getByLabelText("Student code").value, "1234567890");
   assert.equal(document.documentElement.lang, "en");
-  assert.equal(document.title, "MeRoosterLet");
+  assert.equal(document.title, "MerLet's Go!");
   assert.ok(screen.getByText("Scan your card, check your timetable"));
-  assert.equal(localStorage.getItem("zermelo-rooster-language"), "en");
+  assert.equal(localStorage.getItem("merletsgo-language"), "en");
   await wait(400);
   assert.equal(scheduleRequests, 1);
   firstRender.unmount();

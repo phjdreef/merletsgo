@@ -1,13 +1,13 @@
 services:
   app:
-    image: ${MEROOSTERLET_IMAGE:-ghcr.io/phjdreef/meroosterlet:latest}
-    container_name: meroosterlet
+    image: ${MERLETSGO_IMAGE:-ghcr.io/phjdreef/merletsgo:latest}
+    container_name: merletsgo
     network_mode: host
     restart: unless-stopped
-    user: "${MEROOSTERLET_UID:?}:${MEROOSTERLET_GID:?}"
+    user: "${MERLETSGO_UID:?}:${MERLETSGO_GID:?}"
     environment:
       HOME: /home/node
     volumes:
       - type: bind
-        source: ${MEROOSTERLET_DATA_DIR:?}
-        target: /home/node/.zermelo-rooster
+        source: ${MERLETSGO_DATA_DIR:?}
+        target: /home/node/.merletsgo

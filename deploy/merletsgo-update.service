@@ -1,0 +1,11 @@
+[Unit]
+Description=MerLet's Go! bijwerken
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/merletsgo
+EnvironmentFile=/etc/merletsgo.env
+ExecStart=/bin/sh /opt/merletsgo/update.sh

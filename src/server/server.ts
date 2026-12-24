@@ -1,7 +1,6 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { mkdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import lockfile from "proper-lockfile";
@@ -9,7 +8,7 @@ import { isRecord, isSettings } from "../shared/types.js";
 import { LocalizedError, errorMessage, translate } from "../shared/i18n.js";
 import type { MessageKey } from "../shared/i18n.js";
 import { exchangeCode, getProjects, getSchedule } from "./zermelo.js";
-import { loadConnection, loadSettings, removeConnection, saveConnection, saveSettings } from "./storage.js";
+import { loadConnection, loadSettings, removeConnection, saveConnection, saveSettings, storageDir } from "./storage.js";
 
 const clientDir = fileURLToPath(new URL("../client/", import.meta.url));
 const metadata: unknown = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
@@ -111,13 +110,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 }
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT moet tussen 1 en 65535 liggen.");
-const storageDir = join(homedir(), ".zermelo-rooster");
 await mkdir(storageDir, { recursive: true, mode: 0o700 });
 try {
   await lockfile.lock(storageDir, { lockfilePath: join(storageDir, "server.lock") });
 } catch (error) {
   if (error instanceof Error && "code" in error && error.code === "ELOCKED") {
-    console.error("MeRoosterLet draait al. Stop eerst de bestaande instantie.");
+    console.error("MerLet's Go! draait al. Stop eerst de bestaande instantie.");
     process.exit(1);
   }
   throw error;
@@ -130,4 +128,4 @@ http.createServer((req, res) => {
     if (!res.headersSent) reply(res, 400, { error: message, localized: errorMessage(error) });
     else res.destroy();
   });
-}).listen(port, "127.0.0.1", () => console.log(`MeRoosterLet staat klaar op ${origin}`));
+}).listen(port, "127.0.0.1", () => console.log(`MerLet's Go! staat klaar op ${origin}`));

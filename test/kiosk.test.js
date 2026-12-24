@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("kiosk wacht op de app en opent Chromium met het lokale adres", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "meroosterlet-kiosk-"));
+  const dir = await mkdtemp(join(tmpdir(), "merletsgo-kiosk-"));
   try {
     const marker = join(dir, "ready");
     await writeFile(join(dir, "curl"), "#!/bin/sh\n[ -e \"$MARKER\" ] && exit 0\n: > \"$MARKER\"\nexit 1\n", { mode: 0o755 });
@@ -27,7 +27,7 @@ test("kiosk wacht op de app en opent Chromium met het lokale adres", async () =>
 });
 
 test("kiosk meldt ontbrekende vereisten", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "meroosterlet-kiosk-"));
+  const dir = await mkdtemp(join(tmpdir(), "merletsgo-kiosk-"));
   try {
     const result = spawnSync("/bin/sh", ["scripts/kiosk.sh"], {
       encoding: "utf8",

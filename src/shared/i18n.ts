@@ -4,7 +4,7 @@ export type Language = "nl" | "en";
 
 const translations = {
   nl: {
-    appTitle: "MeRoosterLet",
+    appTitle: "MerLet's Go!",
     appSubtitle: "Scan je pas, check je rooster",
     language: "Taal",
     dutch: "Nederlands",
@@ -121,7 +121,7 @@ const translations = {
     appStartFailed: "De app kan niet worden gestart.",
   },
   en: {
-    appTitle: "MeRoosterLet",
+    appTitle: "MerLet's Go!",
     appSubtitle: "Scan your card, check your timetable",
     language: "Language",
     dutch: "Nederlands",

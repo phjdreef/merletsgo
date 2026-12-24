@@ -1,5 +1,5 @@
 [Unit]
-Description=Dagelijks MeRoosterLet bijwerken
+Description=Dagelijks MerLet's Go! bijwerken
 
 [Timer]
 OnCalendar=*-*-* 03:00:00

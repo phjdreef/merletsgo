@@ -6,27 +6,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 async function runUpdate(scenario) {
-  const dir = await mkdtemp(join(tmpdir(), "meroosterlet-update-"));
+  const dir = await mkdtemp(join(tmpdir(), "merletsgo-update-"));
   try {
     const calls = join(dir, "calls");
     const docker = `#!/bin/sh
-printf '%s|%s\\n' "\${MEROOSTERLET_IMAGE:-latest}" "$*" >> "$CALLS"
+printf '%s|%s\\n' "\${MERLETSGO_IMAGE:-latest}" "$*" >> "$CALLS"
 case "$*" in
-  'inspect --format {{.State.Running}} meroosterlet')
+  'inspect --format {{.State.Running}} merletsgo')
     if [ "$SCENARIO" = stopped ]; then echo false; else echo true; fi ;;
-  'inspect --format {{.Image}} meroosterlet') echo sha256:old ;;
+  'inspect --format {{.Image}} merletsgo') echo sha256:old ;;
   'compose pull') [ "$SCENARIO" != pull-fails ] ;;
-  'image inspect --format {{.Id}} ghcr.io/phjdreef/meroosterlet:latest')
+  'image inspect --format {{.Id}} ghcr.io/phjdreef/merletsgo:latest')
     if [ "$SCENARIO" = unchanged ]; then echo sha256:old; else echo sha256:new; fi ;;
   'compose up '*)
-    if [ "$SCENARIO" = update-fails ] && [ "\${MEROOSTERLET_IMAGE:-latest}" != sha256:old ]; then exit 1; fi ;;
+    if [ "$SCENARIO" = update-fails ] && [ "\${MERLETSGO_IMAGE:-latest}" != sha256:old ]; then exit 1; fi ;;
   *) echo "Unexpected docker command: $*" >&2; exit 1 ;;
 esac
 `;
     await writeFile(join(dir, "docker"), docker, { mode: 0o755 });
     const result = spawnSync("/bin/sh", ["scripts/update.sh"], {
       encoding: "utf8",
-      env: { ...process.env, PATH: dir, CALLS: calls, SCENARIO: scenario, MEROOSTERLET_IMAGE: "" },
+      env: { ...process.env, PATH: dir, CALLS: calls, SCENARIO: scenario, MERLETSGO_IMAGE: "" },
       timeout: 5000,
     });
     return { result, calls: await readFile(calls, "utf8") };
