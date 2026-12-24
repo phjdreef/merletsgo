@@ -5,8 +5,8 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-async function migration(scenario) {
-  const dir = await mkdtemp(join(tmpdir(), "merletsgo-migration-"));
+async function installation(scenario) {
+  const dir = await mkdtemp(join(tmpdir(), "merletsgo-install-"));
   const home = join(dir, "home");
   const bin = join(dir, "bin");
   const state = join(dir, "state");
@@ -15,14 +15,10 @@ async function migration(scenario) {
     await mkdir(home);
     await mkdir(bin);
     await mkdir(state);
-    await mkdir(join(home, ".zermelo-rooster"));
-    await writeFile(join(home, ".zermelo-rooster", "connection.json"), "oude koppeling");
-    await writeFile(join(home, ".zermelo-rooster", "settings.json"), "oude instellingen");
-    await writeFile(join(state, "meroosterlet"), "");
-    if (scenario === "conflict") {
-      await mkdir(join(home, ".merletsgo"));
-      await writeFile(join(home, ".merletsgo", "settings.json"), "nieuwe instellingen");
-    }
+    await mkdir(join(home, ".merletsgo"));
+    await writeFile(join(home, ".merletsgo", "connection.json"), "bestaande koppeling");
+    await writeFile(join(home, ".merletsgo", "settings.json"), "bestaande instellingen");
+    await writeFile(join(state, "merletsgo"), "");
 
     const scripts = {
       id: `#!/bin/sh
@@ -39,7 +35,7 @@ case "$1" in
   install) exit 0 ;;
   systemctl)
     case "$2" in
-      is-enabled) [ "$4" = meroosterlet-update.timer ]; exit ;;
+      is-enabled) [ "$4" = merletsgo-update.timer ]; exit ;;
       is-active) exit 1 ;;
       *) exit 0 ;;
     esac ;;
@@ -57,8 +53,8 @@ case "$1" in
         '{{.HostConfig.NetworkMode}}') echo host ;;
         '{{len .Mounts}}') echo 1 ;;
         '{{.State.Running}}') echo true ;;
-        *'.zermelo-rooster'*) echo "$HOME/.zermelo-rooster" ;;
-        *'.merletsgo'*) echo "$HOME/.merletsgo" ;;
+        *'.merletsgo'*)
+          if [ "$SCENARIO" = wrong-mount ]; then echo "$HOME"; else echo "$HOME/.merletsgo"; fi ;;
         *) exit 1 ;;
       esac
     else
@@ -93,39 +89,38 @@ esac
       timeout: 5000,
     });
     const log = await readFile(calls, "utf8");
-    const oldData = await readFile(join(home, ".zermelo-rooster", "connection.json"), "utf8");
-    const oldSettings = await readFile(join(home, ".zermelo-rooster", "settings.json"), "utf8");
-    const container = await readFile(join(state, scenario === "success" ? "merletsgo" : "meroosterlet"), "utf8");
+    const oldData = await readFile(join(home, ".merletsgo", "connection.json"), "utf8");
+    const oldSettings = await readFile(join(home, ".merletsgo", "settings.json"), "utf8");
+    const container = await readFile(join(state, "merletsgo"), "utf8");
     return { result, log, oldData, oldSettings, container, home };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-test("migreert een bestaande installatie met behoud van koppeling en instellingen", async () => {
-  const { result, log, oldData, oldSettings } = await migration("success");
+test("installeert opnieuw met behoud van koppeling en instellingen", async () => {
+  const { result, log, oldData, oldSettings } = await installation("success");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(oldData, "oude koppeling");
-  assert.equal(oldSettings, "oude instellingen");
-  assert.match(log, /systemctl disable meroosterlet-update\.timer/);
+  assert.equal(oldData, "bestaande koppeling");
+  assert.equal(oldSettings, "bestaande instellingen");
   assert.match(log, /systemctl enable --now merletsgo-update\.timer/);
 });
 
-test("herstelt de oude container en timer als de nieuwe installatie faalt", async () => {
-  const { result, log, oldData, oldSettings } = await migration("failed-start");
+test("herstelt de bestaande container en timer als de installatie faalt", async () => {
+  const { result, log, oldData, oldSettings } = await installation("failed-start");
   assert.equal(result.status, 1);
-  assert.match(log, /docker rename meroosterlet-before-merletsgo meroosterlet/);
-  assert.match(log, /docker start meroosterlet/);
-  assert.match(log, /systemctl start meroosterlet-update\.timer/);
-  assert.equal(oldData, "oude koppeling");
-  assert.equal(oldSettings, "oude instellingen");
+  assert.match(log, /docker rename merletsgo-before-merletsgo merletsgo/);
+  assert.match(log, /docker start merletsgo/);
+  assert.match(log, /systemctl start merletsgo-update\.timer/);
+  assert.equal(oldData, "bestaande koppeling");
+  assert.equal(oldSettings, "bestaande instellingen");
 });
 
-test("weigert bestaande oude en nieuwe gegevens automatisch samen te voegen", async () => {
-  const { result, log, oldData, oldSettings } = await migration("conflict");
+test("weigert een container met een afwijkende opslaglocatie", async () => {
+  const { result, log, oldData, oldSettings } = await installation("wrong-mount");
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /opslagmap bestaan allebei/);
+  assert.match(result.stderr, /wijkt af van de standaardinstallatie/);
   assert.doesNotMatch(log, /docker stop/);
-  assert.equal(oldData, "oude koppeling");
-  assert.equal(oldSettings, "oude instellingen");
+  assert.equal(oldData, "bestaande koppeling");
+  assert.equal(oldSettings, "bestaande instellingen");
 });

@@ -66,13 +66,6 @@ sh "$temporary/install-updates.sh"
 install -d -m 755 "$HOME/.local/bin" "$HOME/.config/autostart"
 install -m 700 "$temporary/kiosk.sh" "$HOME/.local/bin/merletsgo-kiosk"
 printf '[Desktop Entry]\nType=Application\nName=MerLet'\''s Go!\nExec="%s/.local/bin/merletsgo-kiosk"\n' "$HOME" > "$HOME/.config/autostart/merletsgo.desktop"
-old_desktop=$HOME/.config/autostart/meroosterlet.desktop
-if [ -e "$old_desktop" ] || [ -L "$old_desktop" ]; then
-  [ ! -e "$old_desktop.disabled" ] && [ ! -L "$old_desktop.disabled" ] ||
-    fail "De oude kioskstart en de bijbehorende backup bestaan allebei. Controleer deze bestanden."
-  mv "$old_desktop" "$old_desktop.disabled"
-fi
-
 printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$user" > "$temporary/lightdm.conf"
 sudo install -d -m 755 /etc/lightdm/lightdm.conf.d
 sudo install -m 644 "$temporary/lightdm.conf" /etc/lightdm/lightdm.conf.d/99-merletsgo.conf

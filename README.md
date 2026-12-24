@@ -53,11 +53,7 @@ sudo systemctl enable --now docker
 
 Daarna haalt het script de [Compose-configuratie](./compose.yaml) en [update-installatie](./scripts/install-updates.sh) op, start de container, stelt een systemd-timer in en maakt de kioskstart en LightDM-autologin aan. De container gebruikt hostnetwerk omdat de server alleen op `127.0.0.1` luistert.
 
-### Bestaande MeRoosterLet-installatie
-
-Voer dezelfde installatiecommando's hierboven uit als dezelfde Pi-gebruiker. Het script stopt de standaardcontainer tijdelijk, verplaatst `~/.zermelo-rooster` naar `~/.merletsgo` en laat een compatibiliteitslink achter. De koppeling en instellingen blijven behouden. De oude timer en kioskstart worden vervangen. Als beide opslagmappen al afzonderlijk bestaan of de container afwijkt van de standaardinstallatie, stopt het script zonder de gegevens samen te voegen. Start na afloop de Pi opnieuw op.
-
-Voor bestaande Pi's blijft de oude image `ghcr.io/phjdreef/meroosterlet` voorlopig beschikbaar, zodat zij updates kunnen ontvangen totdat de migratie is uitgevoerd. Na de migratie gebruikt de Pi `ghcr.io/phjdreef/merletsgo`.
+Een bestaande MerLet's Go!-installatie kan met dezelfde commando's opnieuw worden geïnstalleerd; de koppeling en instellingen blijven behouden. Als de container afwijkt van de standaardinstallatie, stopt het script met een melding.
 
 ### Updates en probleemdiagnose
 
@@ -99,8 +95,6 @@ Een release maak je vanaf een schone `main`-branch met `npm run version:patch`, 
 ## Koppelen
 
 Vul de portalnaam in (bijvoorbeeld `school` voor `school.zportal.nl`) en gebruik een partner-autorisatiecode van de Zermelo-beheerder. Spaties in een numerieke code worden automatisch verwijderd. De partnercode is eenmalig. De app wisselt hem in en bewaart de token uitsluitend op de lokale server in `~/.merletsgo/connection.json`, met beperkte bestandsrechten. De token staat niet in de browser en het rooster wordt niet opgeslagen. Ontkoppelen verwijdert het lokale bestand; een token intrekken doe je in Zermelo.
-
-Een bestaande lokale installatie blijft de oude map `~/.zermelo-rooster` gebruiken zolang `~/.merletsgo` nog niet bestaat.
 
 De app probeert persoonlijke koppelcodes op dezelfde manier in te wisselen. Als `liveschedule` toegang weigert, probeert de app `/api/v3/appointments` met de leerlingcode. Deze route is met een persoonlijke Merletcollege-koppeling getest. Het `user`-filter is door Zermelo echter als niet-ondersteund gedocumenteerd en kan veranderen. De app controleert of de leerling bij elke teruggegeven afspraak hoort; de beschikbaarheid hangt af van de rechten van het account.
 

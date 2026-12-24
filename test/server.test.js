@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,37 +22,6 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
   let child = spawn(process.execPath, ["dist/server/server.js"], {
     env: { ...process.env, HOME: home, PORT: String(port) },
     stdio: ["ignore", "pipe", "pipe"],
-  });
-
-  test("een bestaande koppeling blijft werken op de oude opslaglocatie", { timeout: 10000 }, async () => {
-    const home = await mkdtemp(join(tmpdir(), "merletsgo-legacy-test-"));
-    const legacy = join(home, ".zermelo-rooster");
-    await mkdir(legacy);
-    await writeFile(join(legacy, "connection.json"), JSON.stringify({ portal: "school", token: "test-token" }));
-    const port = await availablePort();
-    const origin = `http://127.0.0.1:${port}`;
-    const child = spawn(process.execPath, ["dist/server/server.js"], {
-      env: { ...process.env, HOME: home, PORT: String(port) },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    try {
-      await once(child.stdout, "data");
-      const request = (path, data = {}) => fetch(`${origin}/api/${path}`, {
-        method: "POST",
-        headers: { Origin: origin, "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      assert.deepEqual(await (await request("status")).json(), { connected: true, portal: "school" });
-      const settings = { language: "nl", inactivitySeconds: 15, project: "", selectedProject: "" };
-      assert.equal((await request("settings/save", settings)).status, 200);
-      assert.deepEqual(JSON.parse(await readFile(join(legacy, "settings.json"), "utf8")), settings);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill("SIGTERM");
-        await once(child, "exit");
-      }
-      await rm(home, { recursive: true, force: true });
-    }
   });
 
   test("staat maar één instantie per gebruiker toe en laat herstarten na stoppen", { timeout: 10000 }, async () => {
