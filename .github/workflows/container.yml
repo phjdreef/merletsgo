@@ -34,7 +34,7 @@ jobs:
           mkdir -m 700 "$data"
           printf '%s' '{"portal":"school","token":"test-token"}' > "$data/connection.json"
           chmod 600 "$data/connection.json"
-          trap 'docker rm -f merletsgo-smoke merletsgo-legacy >/dev/null 2>&1 || true' EXIT
+          trap 'docker logs merletsgo-smoke 2>/dev/null || true; docker logs merletsgo-legacy 2>/dev/null || true; docker rm -f merletsgo-smoke merletsgo-legacy >/dev/null 2>&1 || true' EXIT
           docker run -d --name merletsgo-smoke --network host \
             --user "$(id -u):$(id -g)" -e HOME=/home/node \
             -v "$data:/home/node/.merletsgo" ghcr.io/phjdreef/merletsgo:latest
@@ -49,7 +49,8 @@ jobs:
           check_app
           docker restart merletsgo-smoke
           check_app
-          docker rm -f merletsgo-smoke
+          docker stop merletsgo-smoke
+          docker rm merletsgo-smoke
           docker run -d --name merletsgo-legacy --network host \
             --user "$(id -u):$(id -g)" -e HOME=/home/node \
             -v "$data:/home/node/.zermelo-rooster" ghcr.io/phjdreef/merletsgo:latest
