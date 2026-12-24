@@ -19,6 +19,7 @@ test("kiosk wacht op de app en opent Chromium met het lokale adres", async () =>
     });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /--kiosk/);
+    assert.match(result.stdout, /--password-store=basic/);
     assert.match(result.stdout, /http:\/\/127\.0\.0\.1:3210\//);
   } finally {
     await rm(dir, { recursive: true, force: true });

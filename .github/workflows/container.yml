@@ -25,7 +25,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Bouw de ARM64-image
-        run: docker build --tag ghcr.io/phjdreef/meroosterlet:latest .
+        run: docker build --build-arg APP_BUILD=${{ github.sha }} --tag ghcr.io/phjdreef/meroosterlet:latest .
       - name: Test de container en blijvende opslag
         shell: bash
         run: |
@@ -49,6 +49,43 @@ jobs:
           check_app
           docker restart meroosterlet-smoke
           check_app
+      - name: Test automatisch bijwerken en terugzetten
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MEROOSTERLET_UID="$(id -u)" MEROOSTERLET_GID="$(id -g)"
+          export MEROOSTERLET_DATA_DIR="$RUNNER_TEMP/meroosterlet-update-test"
+          mkdir -m 700 "$MEROOSTERLET_DATA_DIR"
+          printf '%s' '{"portal":"school","token":"test-token"}' > "$MEROOSTERLET_DATA_DIR/connection.json"
+          chmod 600 "$MEROOSTERLET_DATA_DIR/connection.json"
+          trap 'docker rm -f meroosterlet >/dev/null 2>&1 || true' EXIT
+          docker build --build-arg APP_BUILD=previous --tag meroosterlet-test-previous .
+          MEROOSTERLET_IMAGE=meroosterlet-test-previous docker compose up -d --wait --wait-timeout 60
+          good="$(docker image inspect --format '{{.Id}}' ghcr.io/phjdreef/meroosterlet:latest)"
+          export REAL_DOCKER="$(command -v docker)"
+          mkdir -p "$RUNNER_TEMP/update-bin"
+          cat > "$RUNNER_TEMP/update-bin/docker" <<'EOF'
+          #!/bin/sh
+          if [ "$1" = compose ] && [ "$2" = pull ]; then exit 0; fi
+          exec "$REAL_DOCKER" "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/update-bin/docker"
+          PATH="$RUNNER_TEMP/update-bin:$PATH" sh scripts/update.sh
+          test "$(docker inspect --format '{{.Image}}' meroosterlet)" = "$good"
+          curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:3210' \
+            -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3210/api/status \
+            | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { const r = JSON.parse(s); if (!r.connected || r.portal !== "school") process.exit(1); });'
+          docker build -t ghcr.io/phjdreef/meroosterlet:latest -f - . <<'EOF'
+          FROM ghcr.io/phjdreef/meroosterlet:latest
+          CMD ["node", "-e", "process.exit(1)"]
+          EOF
+          if PATH="$RUNNER_TEMP/update-bin:$PATH" sh scripts/update.sh; then
+            echo "De foutieve update had moeten mislukken." >&2
+            exit 1
+          fi
+          test "$(docker inspect --format '{{.Image}}' meroosterlet)" = "$good"
+          curl --fail --silent --show-error http://127.0.0.1:3210/ >/dev/null
+          docker tag "$good" ghcr.io/phjdreef/meroosterlet:latest
       - name: Meld aan bij GitHub Packages
         uses: docker/login-action@v3
         with:

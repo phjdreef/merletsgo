@@ -1,4 +1,4 @@
-import { AlertCircle, CalendarDays, Check, Globe, LockKeyhole, LogOut, RotateCcw } from "lucide-react";
+import { AlertCircle, CalendarDays, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Appointment, Project, ScheduleInput } from "../shared/types.js";
 import { errorMessage, translate as t } from "../shared/i18n.js";
@@ -6,15 +6,15 @@ import type { Language, LocalizedMessage } from "../shared/i18n.js";
 import { ConnectionForm } from "./components/ConnectionForm.js";
 import { ScheduleForm } from "./components/ScheduleForm.js";
 import { AppointmentList } from "./components/AppointmentList.js";
-import { ProjectSettings } from "./components/ProjectSettings.js";
+import { AppFooter } from "./components/AppFooter.js";
+import type { AppStatus } from "./components/AppFooter.js";
 import { Button } from "./components/ui/button.js";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu.js";
+import { useSettings } from "./lib/useSettings.js";
+import { useAppUpdates } from "./lib/useAppUpdates.js";
 import * as api from "./lib/api.js";
 
-type Status = { state: "loading" } | { state: "disconnected" } | { state: "connected"; portal: string };
-
 const languageStorageKey = "zermelo-rooster-language";
-const inactivityTimeout = 25000;
+const reloadApp = () => window.location.reload();
 
 function initialLanguage(): Language {
   try {
@@ -26,17 +26,21 @@ function initialLanguage(): Language {
 }
 
 export default function App() {
-  const [language, setLanguage] = useState<Language>(initialLanguage);
+  const [initial] = useState<Language>(initialLanguage);
+  const { settings, loadError, saveError, updateSettings, retry, retrySave } = useSettings(initial);
+  const language = settings?.language ?? initial;
+  const project = settings?.project ?? "";
+  const selectedProject = settings?.selectedProject ?? "";
+  const inactivityTimeout = (settings?.inactivitySeconds ?? 10) * 1000;
+  useAppUpdates(settings?.inactivitySeconds ?? 10, reloadApp);
   const [languageSaveFailed, setLanguageSaveFailed] = useState(false);
-  const [status, setStatus] = useState<Status>({ state: "loading" });
+  const [status, setStatus] = useState<AppStatus>({ state: "loading" });
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const scheduleRequest = useRef<AbortController | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectMessage, setProjectMessage] = useState<LocalizedMessage | null>(null);
-  const [project, setProject] = useState("");
-  const [selectedProject, setSelectedProject] = useState("");
   const [appointments, setAppointments] = useState<Appointment[] | null>(null);
   const [scheduleFailed, setScheduleFailed] = useState(false);
   const [scheduleWeek, setScheduleWeek] = useState<string | null>(null);
@@ -50,7 +54,7 @@ export default function App() {
 
   function changeLanguage(value: string) {
     const nextLanguage = value === "en" ? "en" : "nl";
-    setLanguage(nextLanguage);
+    updateSettings({ language: nextLanguage });
     try {
       localStorage.setItem(languageStorageKey, nextLanguage);
       setLanguageSaveFailed(false);
@@ -122,8 +126,7 @@ export default function App() {
       await api.disconnect();
       setAppointments(null);
       setScheduleFailed(false);
-      setProject("");
-      setSelectedProject("");
+      updateSettings({ project: "", selectedProject: "" });
       setScheduleWeek(null);
       setSearchCollapsed(false);
       setStatus({ state: "disconnected" });
@@ -166,7 +169,7 @@ export default function App() {
       window.clearTimeout(timer);
       for (const event of events) window.removeEventListener(event, resetTimer, true);
     };
-  }, [appointments, scheduleFailed, nextStudent]);
+  }, [appointments, scheduleFailed, nextStudent, inactivityTimeout]);
 
   const loadSchedule = useCallback(async (input: ScheduleInput) => {
     if (input.project && !/^\d+$/.test(input.project)) {
@@ -219,38 +222,17 @@ export default function App() {
       </header>
       <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-y-auto px-3 pb-3 pt-3 sm:px-5">
         {languageSaveFailed && <div role="alert" className="mb-3 rounded-xl border border-[#f1c4ba] bg-[#fff0eb] p-3 text-sm text-[#963d35]">{t(language, "languageSaveFailed")}</div>}
+        {loadError && <div role="alert" className="mb-3 rounded-xl border border-[#f1c4ba] bg-[#fff0eb] p-3 text-sm text-[#963d35]">{t(language, "settingsLoadFailed", { error: loadError })} <Button variant="outline" onClick={retry}>{t(language, "retry")}</Button></div>}
+        {saveError && <div role="alert" className="mb-3 rounded-xl border border-[#f1c4ba] bg-[#fff0eb] p-3 text-sm text-[#963d35]">{t(language, "settingsSaveFailed", { error: saveError })} <Button variant="outline" onClick={retrySave}>{t(language, "retry")}</Button></div>}
         {error && <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-[#f1c4ba] bg-[#fff0eb] p-3 text-sm leading-5 text-[#963d35]"><AlertCircle className="mt-0.5 shrink-0" size={18} /><span>{t(language, error.key, error.params)}</span></div>}
-        {status.state === "loading" ? <div className="card p-4 text-[#64767f]" role="status">{t(language, "checkingConnection")}</div> : status.state === "disconnected" ?
+        {!settings || status.state === "loading" ? <div className="card p-4 text-[#64767f]" role="status">{t(language, "checkingConnection")}</div> : status.state === "disconnected" ?
           <ConnectionForm language={language} busy={busy} onConnect={connect} /> :
           <>
             <ScheduleForm language={language} busy={busy || loadingSchedule} canAutoFetch={!busy} collapsed={searchCollapsed} resetVersion={resetVersion} project={project} onSubmit={loadSchedule} onInputChange={invalidateSchedule} />
             <AppointmentList language={language} appointments={appointments} loading={loadingSchedule} week={scheduleWeek} />
           </>}
       </main>
-      <footer className="mx-auto flex w-full max-w-6xl shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 pb-2 text-xs sm:px-5">
-        <p className="flex items-center gap-2 font-medium text-[#748187]"><LockKeyhole size={14} /> {t(language, "privacy")}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <span role="status" className="inline-flex items-center gap-1 font-bold text-[#416673]">
-            {status.state === "connected" ? <Check size={14} /> : <span className="h-2 w-2 rounded-full bg-[#ec8d6e]" />}
-            {status.state === "connected" ? t(language, "connectedTo", { portal: status.portal }) : t(language, status.state === "loading" ? "checking" : "disconnected")}
-          </span>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" aria-label={t(language, "language")} title={t(language, "language")} className="h-11 gap-1 px-1 text-xs font-bold text-[#6d5e59] hover:text-[#a54237]">
-                <Globe className="size-3.5" aria-hidden="true" />{language.toUpperCase()}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top">
-              <DropdownMenuRadioGroup value={language} onValueChange={changeLanguage}>
-                <DropdownMenuRadioItem value="nl" className="min-h-11">{t(language, "dutch")}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="en" className="min-h-11">{t(language, "english")}</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {status.state === "connected" && <ProjectSettings key={resetVersion} language={language} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} project={project} selectedProject={selectedProject} onProjectChange={(value, selected) => { invalidateSchedule(); setProject(value); setSelectedProject(selected ? value : ""); }} />}
-          {status.state === "connected" && <Button variant="ghost" className="h-11 px-1 text-xs font-bold text-[#6d5e59] hover:text-[#a54237]" onClick={disconnect} disabled={busy || loadingSchedule}><LogOut size={15} /> {t(language, "disconnect")}</Button>}
-        </div>
-      </footer>
+      <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onDisconnect={disconnect} />
     </div>
   );
 }

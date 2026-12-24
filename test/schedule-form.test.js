@@ -2,6 +2,7 @@ import test, { after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { createServer } from "vite";
+import { readFile } from "node:fs/promises";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
 globalThis.window = dom.window;
@@ -34,6 +35,7 @@ const { ScheduleForm } = await vite.ssrLoadModule("/src/client/components/Schedu
 const { AppointmentList } = await vite.ssrLoadModule("/src/client/components/AppointmentList.tsx");
 const { adjacentWeek, currentWeek, weekForDate, weekStart } = await vite.ssrLoadModule("/src/client/lib/date.ts");
 const { default: App } = await vite.ssrLoadModule("/src/client/App.tsx");
+const { useAppUpdates } = await vite.ssrLoadModule("/src/client/lib/useAppUpdates.ts");
 
 afterEach(() => {
   cleanup();
@@ -45,6 +47,108 @@ after(async () => {
 });
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function mockAppFetch(t, handler, initialSettings = null) {
+  let settings = initialSettings;
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    if (path === "/api/settings") return Response.json({ settings });
+    if (path === "/api/settings/save") {
+      settings = JSON.parse(options.body);
+      return Response.json({ settings });
+    }
+    return handler(path, options);
+  });
+  return () => settings;
+}
+
+test("instellingen en versie blijven beschikbaar na opnieuw laden", async (t) => {
+  const saved = mockAppFetch(t, async (path) => {
+    if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
+    if (path === "/api/projects") return Response.json({ projects: [] });
+    throw new Error(`Onverwacht verzoek: ${path}`);
+  }, { language: "nl", inactivitySeconds: 30, project: "123", selectedProject: "" });
+  const first = render(React.createElement(App));
+  await screen.findByLabelText("Leerlingcode");
+  fireEvent.click(screen.getByText("Instellingen"));
+  const timeout = screen.getByLabelText("Terug naar start na (seconden)");
+  await waitFor(() => assert.equal(timeout.value, "30"));
+  assert.equal(screen.getByLabelText("Project-ID").value, "123");
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  assert.ok(screen.getByText(`Versie: ${version}`));
+
+  fireEvent.change(timeout, { target: { value: "4" } });
+  fireEvent.blur(timeout);
+  assert.ok(screen.getByText(/tussen 5 en 300/));
+  fireEvent.change(timeout, { target: { value: "20" } });
+  fireEvent.blur(timeout);
+  fireEvent.change(screen.getByLabelText("Project-ID"), { target: { value: "456" } });
+  fireEvent.keyDown(screen.getByRole("button", { name: "Taal" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "English" }));
+  await waitFor(() => assert.ok(screen.getByText(`Version: ${version}`)));
+  await waitFor(() => assert.deepEqual(saved(), { language: "en", inactivitySeconds: 20, project: "456", selectedProject: "" }));
+  first.unmount();
+  render(React.createElement(App));
+  await screen.findByLabelText("Student code");
+  fireEvent.click(screen.getByText("Settings"));
+  assert.equal(screen.getByLabelText("Return to start after (seconds)").value, "20");
+  assert.equal(screen.getByLabelText("Project ID").value, "456");
+});
+
+test("een mislukte opslag van instellingen kan opnieuw worden geprobeerd", async (t) => {
+  let attempts = 0;
+  const stored = { language: "nl", inactivitySeconds: 10, project: "", selectedProject: "" };
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    if (path === "/api/status") return Response.json({ connected: false });
+    if (path === "/api/settings") return Response.json({ settings: stored });
+    if (path === "/api/settings/save") {
+      attempts++;
+      if (attempts === 1) return Response.json({ localized: { key: "invalidSettings" } }, { status: 400 });
+      return Response.json({ settings: JSON.parse(options.body) });
+    }
+    throw new Error(`Onverwacht verzoek: ${path}`);
+  });
+  t.mock.method(console, "error", () => {});
+  render(React.createElement(App));
+  await screen.findByText("Koppel je rooster");
+  fireEvent.click(screen.getByText("Instellingen"));
+  const timeout = screen.getByLabelText("Terug naar start na (seconden)");
+  fireEvent.change(timeout, { target: { value: "25" } });
+  fireEvent.blur(timeout);
+  const alert = await screen.findByRole("alert");
+  assert.match(alert.textContent, /Instellingen konden niet worden opgeslagen/);
+  fireEvent.click(within(alert).getByRole("button", { name: "Opnieuw proberen" }));
+  await waitFor(() => assert.ok(!screen.queryByRole("alert")));
+  assert.equal(attempts, 2);
+});
+
+test("een nieuwe appbuild wordt na inactiviteit in de browser geladen", async (t) => {
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  let time = 0;
+  let tick;
+  let build = version;
+  let reloads = 0;
+  t.mock.method(Date, "now", () => time);
+  t.mock.method(window, "setInterval", (callback) => { tick = callback; return 123456; });
+  t.mock.method(window, "clearInterval", () => {});
+  t.mock.method(globalThis, "fetch", async (path) => {
+    assert.equal(path, "/api/build");
+    return Response.json({ build });
+  });
+  const reload = () => { reloads++; };
+  function Probe() { useAppUpdates(10, reload); return null; }
+  render(React.createElement(Probe));
+  time = 11000;
+  await act(async () => tick());
+  assert.equal(reloads, 0);
+  build = "nieuwe-build";
+  fireEvent.keyDown(window, { key: "1" });
+  time = 20000;
+  await act(async () => tick());
+  assert.equal(reloads, 0);
+  time = 21000;
+  await act(async () => tick());
+  assert.equal(reloads, 1);
+});
 
 function chooseAnotherWeek() {
   const start = weekStart(currentWeek());
@@ -126,7 +230,7 @@ test("een handmatige aanvraag annuleert de geplande automatische aanvraag", asyn
 
 test("een verouderd rooster kan een nieuwer resultaat niet overschrijven", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -152,7 +256,7 @@ test("een verouderd rooster kan een nieuwer resultaat niet overschrijven", async
 
 test("taalkeuze vertaalt ook bestaande fouten, bewaart invoer en wordt onthouden", async (t) => {
   let scheduleRequests = 0;
-  t.mock.method(globalThis, "fetch", async (path) => {
+  mockAppFetch(t, async (path) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -195,7 +299,7 @@ test("afspraakdatums en statussen volgen de gekozen taal", () => {
 test("weekknoppen halen hetzelfde rooster op rond de jaarwisseling zonder dubbele aanvragen", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T10:00:00Z") });
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -234,7 +338,7 @@ test("weekknoppen halen hetzelfde rooster op rond de jaarwisseling zonder dubbel
 
 test("weekknoppen werken ook voor handmatig opgehaalde leerlingcodes", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     requests.push(JSON.parse(options.body));
@@ -253,7 +357,7 @@ test("weekknoppen werken ook voor handmatig opgehaalde leerlingcodes", async (t)
 
 test("na een mislukte weekwissel kan de leerling terug naar het vorige rooster", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     requests.push(JSON.parse(options.body));
@@ -300,7 +404,7 @@ test("springt naar de huidige les of de volgende niet-uitgevallen les, alleen in
 
 test("een toetsenbordscanner zoekt ook zonder invoerfocus en kan dezelfde pas opnieuw scannen", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -327,7 +431,7 @@ test("een toetsenbordscanner zoekt ook zonder invoerfocus en kan dezelfde pas op
 
 test("touch-toetsenbord zoekt automatisch na tien cijfers en kan cijfers verwijderen", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -352,7 +456,7 @@ test("touch-toetsenbord zoekt automatisch na tien cijfers en kan cijfers verwijd
 
 test("scanneropvang laat bewerkingen in andere invoervelden ongemoeid", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     requests.push(JSON.parse(options.body));
@@ -370,7 +474,7 @@ test("scanneropvang laat bewerkingen in andere invoervelden ongemoeid", async (t
 
 test("het roosterproject staat in de footer en een wijziging ververst het rooster", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -393,7 +497,7 @@ test("het roosterproject staat in de footer en een wijziging ververst het rooste
 test("verbergt alleen de verwachte 403 voor persoonlijke roosterprojecten", async (t) => {
   const warnings = [];
   t.mock.method(console, "warn", (message) => warnings.push(message));
-  t.mock.method(globalThis, "fetch", async (path) => {
+  mockAppFetch(t, async (path) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     assert.equal(path, "/api/projects");
     return Response.json({ localized: { key: "zermeloHttpDetails", params: { status: 403, details: "Alleen partners" } } }, { status: 400 });
@@ -406,7 +510,7 @@ test("verbergt alleen de verwachte 403 voor persoonlijke roosterprojecten", asyn
 });
 
 test("meldt onverwachte fouten bij het ophalen van projecten", async (t) => {
-  t.mock.method(globalThis, "fetch", async (path) => {
+  mockAppFetch(t, async (path) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     assert.equal(path, "/api/projects");
     return Response.json({ localized: { key: "zermeloHttp", params: { status: 500 } } }, { status: 400 });
@@ -418,7 +522,7 @@ test("meldt onverwachte fouten bij het ophalen van projecten", async (t) => {
 
 test("een ongeldig project wordt gemeld bij handmatig ophalen", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     requests.push(JSON.parse(options.body));
@@ -458,7 +562,7 @@ test("een scan zonder enter wordt verwerkt, maar langere scans worden geweigerd"
 
 test("na een mislukte aanvraag wordt de leerlingcode geselecteerd voor een nieuwe scan", async (t) => {
   let respond;
-  t.mock.method(globalThis, "fetch", async (path) => {
+  mockAppFetch(t, async (path) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -477,7 +581,7 @@ test("na een mislukte aanvraag wordt de leerlingcode geselecteerd voor een nieuw
 
 test("volgende leerling wist het rooster en de invoer, maar behoudt het roosterproject", async (t) => {
   const requests = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -510,14 +614,14 @@ test("volgende leerling wist het rooster en de invoer, maar behoudt het roosterp
   assert.equal(requests[1].project, "123");
 });
 
-test("na 25 seconden inactiviteit sluit het rooster, met opnieuw tellen bij aanraken", async (t) => {
+test("na 10 seconden inactiviteit sluit het rooster, met opnieuw tellen bij aanraken", async (t) => {
   const originalSetTimeout = window.setTimeout.bind(window);
   const originalClearTimeout = window.clearTimeout.bind(window);
   const timers = new Map();
   let time = 0;
   let nextId = 1000000;
   t.mock.method(window, "setTimeout", (callback, delay, ...args) => {
-    if (delay !== 25000) return originalSetTimeout(callback, delay, ...args);
+    if (delay !== 10000) return originalSetTimeout(callback, delay, ...args);
     const id = nextId++;
     timers.set(id, { callback, due: time + delay });
     return id;
@@ -535,7 +639,7 @@ test("na 25 seconden inactiviteit sluit het rooster, met opnieuw tellen bij aanr
       }
     }
   }
-  t.mock.method(globalThis, "fetch", async (path) => {
+  mockAppFetch(t, async (path) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -545,16 +649,41 @@ test("na 25 seconden inactiviteit sluit het rooster, met opnieuw tellen bij aanr
   fireEvent.change(await screen.findByLabelText("Leerlingcode"), { target: { value: "1234567890" } });
   await screen.findByText("Lokaal: A101");
   assert.equal(timers.size, 1);
-  advance(24999);
+  advance(9999);
   assert.ok(screen.getByText("Lokaal: A101"));
   fireEvent.pointerDown(screen.getByRole("button", { name: "Week verder" }));
-  advance(24999);
+  advance(9999);
   assert.ok(screen.getByText("Lokaal: A101"));
   await act(async () => advance(1));
   assert.equal(screen.queryByText("Lokaal: A101"), null);
   assert.equal(screen.getByLabelText("Leerlingcode").value, "");
   assert.equal(document.activeElement, screen.getByLabelText("Leerlingcode"));
   assert.equal(timers.size, 0);
+});
+
+test("de ingestelde wachttijd bepaalt wanneer het rooster sluit", async (t) => {
+  const originalSetTimeout = window.setTimeout.bind(window);
+  const originalClearTimeout = window.clearTimeout.bind(window);
+  let reset;
+  t.mock.method(window, "setTimeout", (callback, delay, ...args) => {
+    if (delay === 12000) { reset = callback; return 1000000; }
+    return originalSetTimeout(callback, delay, ...args);
+  });
+  t.mock.method(window, "clearTimeout", (id) => {
+    if (id !== 1000000) originalClearTimeout(id);
+  });
+  mockAppFetch(t, async (path) => {
+    if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
+    if (path === "/api/projects") return Response.json({ projects: [] });
+    if (path === "/api/schedule") return Response.json({ appointments: [{ start: 1797202800, end: 1797206400, locations: ["A101"] }] });
+    throw new Error(`Onverwacht verzoek: ${path}`);
+  }, { language: "nl", inactivitySeconds: 12, project: "", selectedProject: "" });
+  render(React.createElement(App));
+  fireEvent.change(await screen.findByLabelText("Leerlingcode"), { target: { value: "1234567890" } });
+  await screen.findByText("Lokaal: A101");
+  assert.equal(typeof reset, "function");
+  await act(async () => reset());
+  assert.equal(screen.queryByText("Lokaal: A101"), null);
 });
 
 test("na het sluiten van het touch-toetsenbord keert de focus terug naar de leerlingcode", () => {
@@ -611,7 +740,7 @@ test("herstelt verloren focus zonder andere invoervelden te onderbreken", async 
 
 test("volgende leerling breekt een lopende aanvraag af en negeert het late antwoord", async (t) => {
   let pending;
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  mockAppFetch(t, async (path, options) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");
@@ -634,13 +763,13 @@ test("een mislukte roosteropvraag gaat ook terug naar de invoer na inactiviteit"
   const originalClearTimeout = window.clearTimeout.bind(window);
   let reset;
   t.mock.method(window, "setTimeout", (callback, delay, ...args) => {
-    if (delay === 25000) { reset = callback; return 1000000; }
+    if (delay === 10000) { reset = callback; return 1000000; }
     return originalSetTimeout(callback, delay, ...args);
   });
   t.mock.method(window, "clearTimeout", (id) => {
     if (id !== 1000000) originalClearTimeout(id);
   });
-  t.mock.method(globalThis, "fetch", async (path) => {
+  mockAppFetch(t, async (path) => {
     if (path === "/api/status") return Response.json({ connected: true, portal: "voorbeeld" });
     if (path === "/api/projects") return Response.json({ projects: [] });
     assert.equal(path, "/api/schedule");

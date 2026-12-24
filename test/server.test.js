@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +19,7 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
   const home = await mkdtemp(join(tmpdir(), "zermelo-server-test-"));
   const port = await availablePort();
   const origin = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ["dist/server/server.js"], {
+  let child = spawn(process.execPath, ["dist/server/server.js"], {
     env: { ...process.env, HOME: home, PORT: String(port) },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -84,6 +84,24 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
     });
     assert.equal(schedule.status, 401);
     assert.deepEqual((await schedule.json()).localized, { key: "connectFirst" });
+    const settingsRequest = (path, data = {}) => fetch(`${origin}/api/${path}`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: null });
+    const settings = { language: "en", inactivitySeconds: 45, project: "123", selectedProject: "" };
+    assert.equal((await settingsRequest("settings/save", { ...settings, inactivitySeconds: 4 })).status, 400);
+    assert.equal((await settingsRequest("settings/save", settings)).status, 200);
+    assert.equal((await stat(join(home, ".zermelo-rooster", "settings.json"))).mode & 0o777, 0o600);
+    child.kill("SIGTERM");
+    await once(child, "exit");
+    child = spawn(process.execPath, ["dist/server/server.js"], {
+      env: { ...process.env, HOME: home, PORT: String(port) },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    await once(child.stdout, "data");
+    assert.deepEqual(await (await settingsRequest("settings")).json(), { settings });
   } finally {
     if (child.exitCode === null) {
       child.kill();

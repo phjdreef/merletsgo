@@ -26,4 +26,4 @@ until curl --fail --silent --show-error --max-time 2 "$url" >/dev/null 2>&1; do
   sleep 2
 done
 
-exec "$browser" --kiosk --noerrdialogs --disable-session-crashed-bubble "$url"
+exec "$browser" --kiosk --noerrdialogs --disable-session-crashed-bubble --password-store=basic "$url"

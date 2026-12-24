@@ -5,13 +5,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import lockfile from "proper-lockfile";
-import { isRecord } from "../shared/types.js";
+import { isRecord, isSettings } from "../shared/types.js";
 import { LocalizedError, errorMessage, translate } from "../shared/i18n.js";
 import type { MessageKey } from "../shared/i18n.js";
 import { exchangeCode, getProjects, getSchedule } from "./zermelo.js";
-import { loadConnection, removeConnection, saveConnection } from "./storage.js";
+import { loadConnection, loadSettings, removeConnection, saveConnection, saveSettings } from "./storage.js";
 
 const clientDir = fileURLToPath(new URL("../client/", import.meta.url));
+const metadata: unknown = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
+if (!isRecord(metadata) || typeof metadata.version !== "string") throw new Error("Ongeldige appversie.");
+const build = process.env.APP_BUILD || metadata.version;
 const port = Number(process.env.PORT || 3210);
 const origin = `http://127.0.0.1:${port}`;
 
@@ -76,6 +79,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return replyError(res, 403, "forbidden");
   }
   const input = await body(req);
+  if (path === "/api/build") return reply(res, 200, { build });
+  if (path === "/api/settings") return reply(res, 200, { settings: await loadSettings() });
+  if (path === "/api/settings/save") {
+    if (!isSettings(input)) return replyError(res, 400, "invalidSettings");
+    const { language, inactivitySeconds, project, selectedProject } = input;
+    const settings = { language, inactivitySeconds, project, selectedProject };
+    await saveSettings(settings);
+    return reply(res, 200, { settings });
+  }
   if (path === "/api/connect") {
     const connection = await exchangeCode(input.portal, input.code);
     try {

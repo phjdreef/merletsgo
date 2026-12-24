@@ -1,7 +1,7 @@
-import { isRecord } from "../../shared/types.js";
+import { isRecord, isSettings } from "../../shared/types.js";
 import { isLocalizedMessage, LocalizedError } from "../../shared/i18n.js";
 import { isAppointment } from "../../shared/appointment.js";
-import type { Appointment, Project, ScheduleInput } from "../../shared/types.js";
+import type { Appointment, Project, ScheduleInput, Settings } from "../../shared/types.js";
 
 async function post(path: string, input: object = {}, signal?: AbortSignal): Promise<Record<string, unknown>> {
   let response: Response;
@@ -44,6 +44,23 @@ export async function getStatus(): Promise<{ connected: boolean; portal?: string
     throw new LocalizedError("invalidConnectionStatus");
   }
   return { connected: result.connected, ...(typeof result.portal === "string" && { portal: result.portal }) };
+}
+
+export async function getSettings(): Promise<Settings | null> {
+  const result = await post("settings");
+  if (result.settings !== null && !isSettings(result.settings)) throw new LocalizedError("invalidServerResponse");
+  return result.settings;
+}
+
+export async function getBuild(): Promise<string> {
+  const result = await post("build");
+  if (typeof result.build !== "string" || !result.build) throw new LocalizedError("invalidServerResponse");
+  return result.build;
+}
+
+export async function saveSettings(settings: Settings): Promise<void> {
+  const result = await post("settings/save", settings);
+  if (!isSettings(result.settings)) throw new LocalizedError("invalidServerResponse");
 }
 
 export async function connect(portal: string, code: string): Promise<string> {

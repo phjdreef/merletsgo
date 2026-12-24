@@ -34,19 +34,32 @@ printf '[Desktop Entry]\nType=Application\nName=MeRoosterLet\nExec="%s/.local/bi
   > "$HOME/.config/autostart/meroosterlet.desktop"
 ```
 
-Na het aanmelden wacht het script maximaal twee minuten op de app en opent Chromium schermvullend. Hiervoor moeten Chromium en `curl` geïnstalleerd zijn. Sluit de kiosk met Alt+F4. Zonder desktop-aanmelding start wel de server, maar niet het browservenster.
+Na het aanmelden wacht het script maximaal twee minuten op de app en opent Chromium schermvullend. Hiervoor moeten Chromium en `curl` geïnstalleerd zijn. Chromium gebruikt `--password-store=basic` om keyringmeldingen te voorkomen; sla daarom geen wachtwoorden op in deze browser. Sluit de kiosk met Alt+F4. Zonder desktop-aanmelding start wel de server, maar niet het browservenster.
 
-### Bijwerken
+### Automatisch bijwerken
 
-Haal de nieuwe image op, stop en verwijder alleen de oude container en voer daarna het `docker run`-commando hierboven opnieuw uit:
+Installeer eenmalig de automatische updatecontrole als de Pi-gebruiker. Hiervoor zijn Docker Compose (`docker compose version`), `curl`, `sudo` en systemd nodig. Het script controleert de bestaande standaardcontainer en zet deze om naar een Compose-installatie; de koppeling en instellingen blijven in dezelfde map staan.
 
 ```sh
-sudo docker pull ghcr.io/phjdreef/meroosterlet:latest
-sudo docker stop meroosterlet
-sudo docker rm meroosterlet
+curl -fsSL https://raw.githubusercontent.com/phjdreef/zermelo-rooster/main/scripts/install-updates.sh \
+  -o "$HOME/meroosterlet-install-updates.sh"
+sh "$HOME/meroosterlet-install-updates.sh"
 ```
 
-De map met de koppeling blijft behouden. Controleer bij problemen `sudo docker logs meroosterlet`. Een GitHub Actions-workflow test en publiceert de ARM64-image bij wijzigingen op `main`.
+Het script is bedoeld voor de hierboven beschreven standaardinstallatie. Afwijkende containers worden niet automatisch overgezet. Sluit na deze eenmalige installatie alle Chromium-vensters en meld opnieuw aan, zodat het nieuwste kiosk-script en de automatische paginavernieuwing actief zijn. Als het kiosk-script al eerder geïnstalleerd was, voer dan eerst de download- en `chmod`-commando's uit de vorige sectie opnieuw uit.
+
+De Pi controleert elke dag om 03:00 op een nieuwe image, inclusief major-versies. Was de Pi toen uit, dan volgt de controle na het opstarten. Alleen bij een nieuwe image herstart de app kort; de pagina wordt na inactiviteit automatisch vernieuwd. Bij een mislukte start probeert de updater de vorige image terug te zetten. Een bewust gestopte container wordt niet door de updatecontrole gestart. De controle werkt de app-image bij, niet de afzonderlijk geïnstalleerde kiosk- en updatescripts.
+
+Voor een handmatige controle of probleemdiagnose:
+
+```sh
+sudo systemctl start meroosterlet-update.service
+sudo systemctl status meroosterlet-update.timer
+sudo journalctl -u meroosterlet-update.service -n 100 --no-pager
+sudo docker logs meroosterlet
+```
+
+Een GitHub Actions-workflow test en publiceert de ARM64-image bij wijzigingen op `main`.
 
 ## Starten
 
@@ -70,6 +83,8 @@ Per gebruikersaccount kan maar één instantie tegelijk draaien, ook bij gebruik
 
 Na een bronwijziging start je de app opnieuw met `npm start`; dit bouwt frontend en server opnieuw. Met `npm run build` controleer en bouw je de app zonder deze te starten. Met `npm run typecheck` controleer je alleen de types.
 
+Een release maak je vanaf een schone `main`-branch met `npm run version:patch`, `npm run version:minor` of `npm run version:major`. Het commando verhoogt de versie, maakt een commit en tag, bouwt lokaal en pusht beide naar `origin`. GitHub Actions test en bouwt daarna de Docker-image. Als de lokale build of push mislukt, blijven de releasecommit en tag lokaal staan; herstel de fout en push die na een geslaagde build alsnog.
+
 ## Koppelen
 
 Vul de portalnaam in (bijvoorbeeld `school` voor `school.zportal.nl`) en gebruik een partner-autorisatiecode van de Zermelo-beheerder. Spaties in een numerieke code worden automatisch verwijderd. De partnercode is eenmalig. De app wisselt hem in en bewaart de token uitsluitend op de lokale server in `~/.zermelo-rooster/connection.json`, met beperkte bestandsrechten. De token staat niet in de browser en het rooster wordt niet opgeslagen. Ontkoppelen verwijdert het lokale bestand; een token intrekken doe je in Zermelo.
@@ -80,11 +95,11 @@ Kies voor een partnerkoppeling onder **Instellingen** in de footer een beschikba
 
 Kies in de kalender een datum om de bijbehorende week te selecteren. Na het ophalen klapt de zoekopdracht in; met **Week terug** en **Week verder** bekijk je dezelfde leerling in een andere week. In de huidige week springt het rooster naar de huidige of eerstvolgende niet-uitgevallen afspraak. Bij een andere week begint het overzicht bovenaan. Lokalen worden duidelijk naast de afspraken getoond.
 
-Na 25 seconden zonder activiteit verdwijnt het rooster of de foutmelding en keert de app terug naar de invoer. Met **Volgende leerling** in de header kan dit ook direct. Het leerlingnummer wordt gewist en de huidige week geselecteerd; een gekozen roosterproject blijft behouden.
+Na standaard 10 seconden zonder activiteit verdwijnt het rooster of de foutmelding en keert de app terug naar de invoer. Bij **Instellingen** kun je dit aanpassen van 5 tot 300 seconden en de appversie bekijken. Met **Volgende leerling** in de header kan teruggaan ook direct. Het leerlingnummer wordt gewist en de huidige week geselecteerd; een gekozen roosterproject blijft behouden.
 
 Een barcodescanner die als toetsenbord een leerlingnummer van tien cijfers doorgeeft, kan direct worden gebruikt; een afsluitende Enter is toegestaan. Het leerlingcodeveld krijgt bij de start en na een reset automatisch de focus. Scan wanneer geen ander invoerveld actief is, of selecteer het leerlingcodeveld om daarin te scannen. Zonder pasje opent **Geen pasje?** een numeriek aanraaktoetsenbord; na tien cijfers wordt het rooster automatisch opgehaald.
 
-De app start standaard in het Nederlands. Kies onderaan bij de taalkeuze Nederlands of Engels; de keuze wordt lokaal in de browser onthouden. Roosterinhoud en eventuele foutdetails van Zermelo zelf blijven in hun oorspronkelijke taal. De appteksten en vertalingen staan in `src/shared/i18n.ts`.
+De app start standaard in het Nederlands. Kies onderaan bij de taalkeuze Nederlands of Engels. De taal, wachttijd en het roosterproject worden lokaal op de server opgeslagen in `~/.zermelo-rooster/settings.json` en blijven na een herstart behouden. Ontkoppelen wist het gekozen roosterproject. Roosterinhoud en eventuele foutdetails van Zermelo zelf blijven in hun oorspronkelijke taal. De appteksten en vertalingen staan in `src/shared/i18n.ts`.
 
 De app luistert alleen op `127.0.0.1` en is bedoeld voor één lokale gebruiker. Het tokenbestand is niet versleuteld; gebruik de app daarom niet op een gedeeld account en beveilig je computer.
 

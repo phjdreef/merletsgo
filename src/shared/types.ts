@@ -29,6 +29,22 @@ export interface ScheduleInput {
   project: string;
 }
 
+export interface Settings {
+  language: "nl" | "en";
+  inactivitySeconds: number;
+  project: string;
+  selectedProject: string;
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function isSettings(value: unknown): value is Settings {
+  return isRecord(value) && (value.language === "nl" || value.language === "en") &&
+    typeof value.inactivitySeconds === "number" && Number.isInteger(value.inactivitySeconds) &&
+    value.inactivitySeconds >= 5 && value.inactivitySeconds <= 300 &&
+    typeof value.project === "string" && value.project.length <= 64 &&
+    typeof value.selectedProject === "string" && value.selectedProject.length <= 64 &&
+    (value.selectedProject === "" || value.selectedProject === value.project);
 }
