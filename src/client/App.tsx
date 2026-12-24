@@ -229,7 +229,7 @@ export default function App() {
           <ConnectionForm language={language} busy={busy} onConnect={connect} /> :
           <>
             <ScheduleForm language={language} busy={busy || loadingSchedule} canAutoFetch={!busy} collapsed={searchCollapsed} resetVersion={resetVersion} project={project} onSubmit={loadSchedule} onInputChange={invalidateSchedule} />
-            <AppointmentList language={language} appointments={appointments} loading={loadingSchedule} week={scheduleWeek} />
+            {(loadingSchedule || appointments !== null) && <AppointmentList language={language} appointments={appointments} loading={loadingSchedule} week={scheduleWeek} />}
           </>}
       </main>
       <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onDisconnect={disconnect} />

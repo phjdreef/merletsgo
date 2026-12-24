@@ -22,11 +22,6 @@ Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, co
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.HTMLElement.prototype.hasPointerCapture = () => false;
 dom.window.HTMLElement.prototype.scrollIntoView = () => {};
-dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
-dom.window.HTMLDialogElement.prototype.close = function () {
-  this.removeAttribute("open");
-  this.dispatchEvent(new dom.window.Event("close"));
-};
 
 const React = await import("react");
 const { act, cleanup, fireEvent, render, screen, waitFor, within } = await import("@testing-library/react");
@@ -315,7 +310,7 @@ test("weekknoppen halen hetzelfde rooster op rond de jaarwisseling zonder dubbel
   assert.ok(await screen.findByText("Lokaal: A101"));
   assert.equal(requests[0].week, "202653");
   assert.equal(screen.queryByLabelText("Leerlingcode"), null);
-  assert.equal(screen.queryByRole("button", { name: "Geen pasje?" }), null);
+  assert.equal(screen.queryByRole("group", { name: "Leerlingnummer invoeren" }), null);
   assert.ok(screen.getByText(/1234567890 ·/));
   assert.ok(within(screen.getByRole("banner")).getByRole("button", { name: "Volgende leerling" }));
   assert.equal(within(screen.getByRole("region", { name: "Afspraken" })).queryByRole("button", { name: "Volgende leerling" }), null);
@@ -412,10 +407,10 @@ test("een toetsenbordscanner zoekt ook zonder invoerfocus en kan dezelfde pas op
     return Response.json({ appointments: [] });
   });
   render(React.createElement(App));
-  const noCard = await screen.findByRole("button", { name: "Geen pasje?" });
-  noCard.focus();
-  for (const key of "1234567890") fireEvent.keyDown(noCard, { key });
-  assert.equal(fireEvent.keyDown(noCard, { key: "Enter" }), false);
+  const keyButton = await screen.findByRole("button", { name: "1" });
+  keyButton.focus();
+  for (const key of "1234567890") fireEvent.keyDown(keyButton, { key });
+  assert.equal(fireEvent.keyDown(keyButton, { key: "Enter" }), false);
   await waitFor(() => assert.equal(requests.length, 1));
   assert.equal(requests[0].student, "1234567890");
   const previous = await screen.findByRole("button", { name: "Week terug" });
@@ -439,19 +434,25 @@ test("touch-toetsenbord zoekt automatisch na tien cijfers en kan cijfers verwijd
     return Response.json({ appointments: [] });
   });
   render(React.createElement(App));
-  fireEvent.click(await screen.findByRole("button", { name: "Geen pasje?" }));
-  const popup = screen.getByRole("dialog", { name: "Leerlingnummer invoeren" });
-  fireEvent.click(within(popup).getByRole("button", { name: "1" }));
-  fireEvent.click(within(popup).getByRole("button", { name: "2" }));
-  fireEvent.click(within(popup).getByRole("button", { name: "Laatste cijfer verwijderen" }));
-  assert.equal(popup.querySelector("output").textContent, "1");
-  for (const digit of "23456789") fireEvent.click(within(popup).getByRole("button", { name: digit }));
+  const student = await screen.findByLabelText("Leerlingcode");
+  assert.equal(screen.queryByRole("region", { name: "Afspraken" }), null);
+  const keypad = screen.getByRole("group", { name: "Leerlingnummer invoeren" });
+  fireEvent.click(within(keypad).getByRole("button", { name: "1" }));
+  fireEvent.click(within(keypad).getByRole("button", { name: "2" }));
+  fireEvent.click(within(keypad).getByRole("button", { name: "Laatste cijfer verwijderen" }));
+  assert.equal(student.value, "1");
+  const clear = within(keypad).getByRole("button", { name: "Wissen" });
+  clear.focus();
+  fireEvent.click(clear);
+  assert.equal(student.value, "");
+  assert.equal(document.activeElement, student);
+  for (const digit of "123456789") fireEvent.click(within(keypad).getByRole("button", { name: digit }));
   await wait(400);
   assert.equal(requests.length, 0);
-  fireEvent.click(within(popup).getByRole("button", { name: "0" }));
+  fireEvent.click(within(keypad).getByRole("button", { name: "0" }));
   await waitFor(() => assert.equal(requests.length, 1));
   assert.equal(requests[0].student, "1234567890");
-  assert.equal(screen.queryByRole("dialog"), null);
+  assert.ok(await screen.findByRole("region", { name: "Afspraken" }));
 });
 
 test("scanneropvang laat bewerkingen in andere invoervelden ongemoeid", async (t) => {
@@ -684,26 +685,6 @@ test("de ingestelde wachttijd bepaalt wanneer het rooster sluit", async (t) => {
   assert.equal(typeof reset, "function");
   await act(async () => reset());
   assert.equal(screen.queryByText("Lokaal: A101"), null);
-});
-
-test("na het sluiten van het touch-toetsenbord keert de focus terug naar de leerlingcode", () => {
-  render(React.createElement(ScheduleForm, {
-    language: "nl",
-    collapsed: false,
-    resetVersion: 0,
-    busy: false,
-    canAutoFetch: true,
-    project: "",
-    onSubmit: () => {},
-    onInputChange: () => {},
-  }));
-  const student = screen.getByLabelText("Leerlingcode");
-  assert.equal(document.activeElement, student);
-  fireEvent.click(screen.getByRole("button", { name: "Geen pasje?" }));
-  const close = within(screen.getByRole("dialog")).getByRole("button", { name: "Sluiten" });
-  close.focus();
-  fireEvent.click(close);
-  assert.equal(document.activeElement, student);
 });
 
 test("herstelt verloren focus zonder andere invoervelden te onderbreken", async (t) => {

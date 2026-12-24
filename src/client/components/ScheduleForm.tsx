@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight, Delete, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Delete, Search } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { FormEvent } from "react";
 import type { ScheduleInput } from "../../shared/types.js";
 import { translate as t } from "../../shared/i18n.js";
 import type { Language } from "../../shared/i18n.js";
@@ -23,12 +23,9 @@ interface Props {
 export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVersion, project, onSubmit, onInputChange }: Props) {
   const [student, setStudent] = useState("");
   const [week, setWeek] = useState(currentWeek);
-  const [touchNumber, setTouchNumber] = useState("");
-  const [touchOpen, setTouchOpen] = useState(false);
   const [lookupVersion, setLookupVersion] = useState(0);
   const [scanError, setScanError] = useState(false);
   const timer = useRef<number | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const studentInput = useRef<HTMLInputElement>(null);
   const wasBusy = useRef(false);
   const scan = useRef({ value: "", timer: null as number | null, ignoreEnterUntil: 0 });
@@ -41,10 +38,7 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
     setStudent("");
     setWeek(currentWeek());
     setScanError(false);
-    setTouchNumber("");
-    setTouchOpen(false);
     submittedWeek.current = null;
-    if (dialog.current?.open) dialog.current.close();
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
     if (scan.current.timer !== null) window.clearTimeout(scan.current.timer);
@@ -52,7 +46,7 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
   }, [resetVersion]);
 
   useLayoutEffect(() => {
-    if (!collapsed && !dialog.current?.open) studentInput.current?.focus();
+    if (!collapsed) studentInput.current?.focus();
   }, [collapsed, resetVersion]);
 
   useEffect(() => {
@@ -60,7 +54,7 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
     const input = studentInput.current;
     let pendingFocus: number | null = null;
     function restoreFocus() {
-      if (!document.hasFocus() || dialog.current?.open) return;
+      if (!document.hasFocus()) return;
       const active = document.activeElement;
       if (active === document.body || active === document.documentElement || active === null) {
         studentInput.current?.focus({ preventScroll: true });
@@ -116,12 +110,6 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
   }, [busy, collapsed]);
 
   useEffect(() => {
-    if (!touchOpen || touchNumber.length !== 10) return;
-    dialog.current?.close();
-    acceptStudent(touchNumber);
-  }, [touchOpen, touchNumber, acceptStudent]);
-
-  useEffect(() => {
     function finishScan() {
       if (scan.current.timer !== null) window.clearTimeout(scan.current.timer);
       scan.current.timer = null;
@@ -132,7 +120,7 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
     }
 
     function handleScan(event: KeyboardEvent) {
-      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || dialog.current?.open) return;
+      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       const now = Date.now();
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true']"))) {
@@ -177,27 +165,9 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
     };
   }, [acceptStudent]);
 
-  function openTouch() {
-    setScanError(false);
-    setTouchNumber(/^\d{0,9}$/.test(student) ? student : "");
-    setTouchOpen(true);
-    dialog.current?.showModal();
-  }
-
   function appendDigit(digit: string) {
-    setTouchNumber((value) => value.length < 10 ? value + digit : value);
-  }
-
-  function touchKeyDown(event: ReactKeyboardEvent<HTMLDialogElement>) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
-    if (/^\d$/.test(event.key)) {
-      event.preventDefault();
-      if (touchNumber.length === 9) scan.current.ignoreEnterUntil = Date.now() + 1000;
-      appendDigit(event.key);
-    } else if (event.key === "Backspace") {
-      event.preventDefault();
-      setTouchNumber((value) => value.slice(0, -1));
-    }
+    if (/^\d{10}$/.test(student)) return;
+    acceptStudent((/^\d{0,9}$/.test(student) ? student : "") + digit);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -233,31 +203,25 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
           </div>
         </>}
       </div>
-      {!collapsed && <form onSubmit={submit}>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
-          <div className="flex items-end gap-2">
-            <label className="field-label flex-1">{t(language, "studentCode")}<Input ref={studentInput} className="h-11 rounded-lg bg-white py-2 text-sm font-medium caret-[#164d6b] focus:ring-2 focus:ring-[#2c8399]/40" value={student} onChange={(event) => { setScanError(false); onInputChange(); setStudent(event.target.value); }} onFocus={(event) => event.currentTarget.select()} placeholder={t(language, "studentPlaceholder")} autoComplete="off" required /></label>
-            <Button type="button" variant="outline" className="h-11 rounded-lg px-2 font-bold text-[#11607f]" onClick={openTouch}>{t(language, "noCard")}</Button>
+      {!collapsed && <form onSubmit={submit} className="mx-auto max-w-5xl">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-5">
+          <div>
+            <label className="field-label">{t(language, "studentCode")}<Input ref={studentInput} className="h-16 rounded-lg bg-white py-2 text-2xl font-bold caret-[#164d6b] placeholder:text-sm md:text-2xl focus:ring-2 focus:ring-[#2c8399]/40" value={student} onChange={(event) => { setScanError(false); onInputChange(); setStudent(event.target.value); }} onFocus={(event) => event.currentTarget.select()} placeholder={t(language, "studentPlaceholder")} autoComplete="off" required /></label>
+            <p className="mt-2 text-sm text-[#526a76]">{t(language, "touchInstructions")}</p>
+            <div className="mt-5 grid gap-3">
+              <WeekPicker language={language} week={week} onChange={(value) => { onInputChange(); setWeek(value); }} />
+              <Button type="submit" className="h-11 w-fit rounded-lg px-5 font-bold" disabled={busy}><Search size={17} />{t(language, busy ? "fetching" : "manualFetch")}</Button>
+            </div>
           </div>
-          <WeekPicker language={language} week={week} onChange={(value) => { onInputChange(); setWeek(value); }} />
-          <Button type="submit" className="col-span-2 h-11 rounded-lg px-5 font-bold lg:col-span-1" disabled={busy}><Search size={17} />{t(language, busy ? "fetching" : "manualFetch")}</Button>
+          <div role="group" aria-label={t(language, "enterStudentNumber")} className="grid grid-cols-3 gap-2">
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => <Button key={digit} type="button" variant="secondary" className="h-16 rounded-lg text-2xl font-bold sm:h-[5.25rem] sm:text-4xl" onClick={() => appendDigit(digit)}>{digit}</Button>)}
+            <Button type="button" variant="secondary" className="h-16 rounded-lg bg-[#fff0eb] font-bold text-[#963d35] hover:bg-[#f9e1da] sm:h-[5.25rem]" onClick={() => { acceptStudent(""); studentInput.current?.focus(); }}>{t(language, "clearNumber")}</Button>
+            <Button type="button" variant="secondary" className="h-16 rounded-lg text-2xl font-bold sm:h-[5.25rem] sm:text-4xl" onClick={() => appendDigit("0")}>0</Button>
+            <Button type="button" variant="secondary" className="h-16 rounded-lg sm:h-[5.25rem]" aria-label={t(language, "backspace")} onClick={() => acceptStudent(student.slice(0, -1))}><Delete size={22} /></Button>
+          </div>
         </div>
       </form>}
       {scanError && <p role="alert" className="mt-2 text-sm font-bold text-[#963d35]">{t(language, "invalidScan")}</p>}
-      <dialog ref={dialog} onClose={() => { setTouchOpen(false); setTouchNumber(""); studentInput.current?.focus(); }} onKeyDown={touchKeyDown} aria-labelledby="touch-title" className="m-auto w-[min(90vw,340px)] rounded-2xl border border-[#f0dfd7] bg-white p-4 text-[#213b49] shadow-xl backdrop:bg-black/50">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 id="touch-title" className="section-title">{t(language, "enterStudentNumber")}</h2>
-          <Button type="button" variant="ghost" size="icon" className="rounded-lg text-[#416673]" aria-label={t(language, "close")} onClick={() => dialog.current?.close()}><X size={20} /></Button>
-        </div>
-        <p className="mb-2 text-sm text-[#526a76]">{t(language, "touchInstructions")}</p>
-        <output className="mb-3 block min-h-11 rounded-lg border border-[#d9e1e2] bg-[#fffaf6] px-3 py-2 text-center text-lg font-bold tabular-nums tracking-widest" aria-live="polite">{touchNumber || "\u00a0"}</output>
-        <div className="grid grid-cols-3 gap-2">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => <Button key={digit} type="button" variant="secondary" className="h-12 rounded-lg text-xl font-bold" onClick={() => appendDigit(digit)}>{digit}</Button>)}
-          <Button type="button" variant="secondary" className="h-12 rounded-lg bg-[#fff0eb] font-bold text-[#963d35] hover:bg-[#f9e1da]" onClick={() => setTouchNumber("")}>{t(language, "clearNumber")}</Button>
-          <Button type="button" variant="secondary" className="h-12 rounded-lg text-xl font-bold" onClick={() => appendDigit("0")}>0</Button>
-          <Button type="button" variant="secondary" className="h-12 rounded-lg" aria-label={t(language, "backspace")} onClick={() => setTouchNumber((value) => value.slice(0, -1))}><Delete size={22} /></Button>
-        </div>
-      </dialog>
     </section>
   );
 }
