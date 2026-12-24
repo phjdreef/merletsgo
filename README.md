@@ -16,8 +16,7 @@ Dit moet `arm64` tonen. Meld je op de Pi aan als de gebruiker die de kiosk moet 
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl
 curl -fsSL https://raw.githubusercontent.com/phjdreef/merletsgo/main/scripts/install.sh \
-  -o "$HOME/merletsgo-install.sh"
-sh "$HOME/merletsgo-install.sh"
+  -o "$HOME/merletsgo-install.sh" && sh "$HOME/merletsgo-install.sh"
 ```
 
 Je kunt bij `sudo` om je eigen wachtwoord worden gevraagd. Het script installeert Chromium en, als Docker nog ontbreekt, Docker Engine en de Compose-plugin. Het start de app, schakelt de dagelijkse updatecontrole in en stelt Chromium en de desktop in voor automatisch starten. Het verwijdert geen conflicterende Docker-pakketten; bij een bestaande afwijkende installatie stopt het met een melding.
