@@ -103,7 +103,7 @@ jobs:
                 *" up -d "*) if [ "${MIGRATION_FAIL:-0}" = 1 ]; then exit 1; fi ;;
               esac
               shift
-              exec "$REAL_DOCKER" "$@" ;;
+              exec /usr/bin/sudo "$REAL_DOCKER" "$@" ;;
             *) exec /usr/bin/sudo "$@" ;;
           esac
           EOF
