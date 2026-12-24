@@ -29,6 +29,8 @@ renamed=false
 new_attempt=false
 new_timer_suspended=false
 new_timer_enabled=false
+env_installed=false
+previous_env=false
 success=false
 
 cleanup() {
@@ -49,11 +51,18 @@ cleanup() {
     if [ "$stopped" = true ] && [ "$was_running" = true ]; then
       sudo docker start "$previous" || echo "De oude container kon niet worden gestart: $previous" >&2
     fi
+    if [ "$env_installed" = true ]; then
+      if [ "$previous_env" = true ]; then
+        sudo install -m 600 "$temporary/previous-env" /etc/merletsgo.env || echo "De vorige updateconfiguratie kon niet worden teruggezet." >&2
+      else
+        sudo rm -f /etc/merletsgo.env || echo "De nieuwe updateconfiguratie kon niet worden verwijderd." >&2
+      fi
+    fi
     if [ "$new_timer_suspended" = true ]; then
       sudo systemctl start merletsgo-update.timer || echo "De updatetimer kon niet opnieuw worden gestart." >&2
     fi
   fi
-  rm -f "$temporary/compose.yaml" "$temporary/update.sh" "$temporary/service" "$temporary/timer" "$temporary/env"
+  rm -f "$temporary/compose.yaml" "$temporary/update.sh" "$temporary/service" "$temporary/timer" "$temporary/env" "$temporary/previous-env"
   rmdir "$temporary"
   exit "$result"
 }
@@ -62,6 +71,7 @@ trap cleanup EXIT
 if sudo docker inspect merletsgo >/dev/null 2>&1; then
   previous=merletsgo
 fi
+project=merletsgo
 if [ -n "$previous" ]; then
   owner=$(sudo docker inspect --format '{{.Config.User}}' "$previous")
   network=$(sudo docker inspect --format '{{.HostConfig.NetworkMode}}' "$previous")
@@ -76,6 +86,8 @@ if [ -n "$previous" ]; then
     fail "Container $backup bestaat al; controleer eerst de vorige installatie."
   fi
   was_running=$(sudo docker inspect --format '{{.State.Running}}' "$previous")
+  previous_project=$(sudo docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$previous")
+  if [ "$previous_project" = "$project" ]; then project=merletsgo-alt; fi
 fi
 if sudo systemctl is-enabled --quiet merletsgo-update.timer; then
   sudo systemctl stop merletsgo-update.timer
@@ -89,15 +101,18 @@ curl -fsSL "$base/compose.yaml" -o "$temporary/compose.yaml"
 curl -fsSL "$base/scripts/update.sh" -o "$temporary/update.sh"
 curl -fsSL "$base/deploy/merletsgo-update.service" -o "$temporary/service"
 curl -fsSL "$base/deploy/merletsgo-update.timer" -o "$temporary/timer"
-printf 'MERLETSGO_UID=%s\nMERLETSGO_GID=%s\nMERLETSGO_DATA_DIR=%s\n' "$uid" "$gid" "$data" > "$temporary/env"
+printf 'MERLETSGO_UID=%s\nMERLETSGO_GID=%s\nMERLETSGO_DATA_DIR=%s\nCOMPOSE_PROJECT_NAME=%s\n' "$uid" "$gid" "$data" "$project" > "$temporary/env"
+if [ -e /etc/merletsgo.env ]; then
+  sudo install -m 600 /etc/merletsgo.env "$temporary/previous-env"
+  previous_env=true
+fi
 sudo install -d -m 755 /opt/merletsgo
 sudo install -m 644 "$temporary/compose.yaml" /opt/merletsgo/compose.yaml
 sudo install -m 755 "$temporary/update.sh" /opt/merletsgo/update.sh
-sudo install -m 600 "$temporary/env" /etc/merletsgo.env
 sudo install -m 644 "$temporary/service" /etc/systemd/system/merletsgo-update.service
 sudo install -m 644 "$temporary/timer" /etc/systemd/system/merletsgo-update.timer
-sudo docker compose --project-directory /opt/merletsgo --env-file /etc/merletsgo.env config --quiet
-sudo docker compose --project-directory /opt/merletsgo --env-file /etc/merletsgo.env pull
+sudo docker compose --project-name "$project" --project-directory /opt/merletsgo --env-file "$temporary/env" config --quiet
+sudo docker compose --project-name "$project" --project-directory /opt/merletsgo --env-file "$temporary/env" pull
 
 if [ -n "$previous" ]; then
   if [ "$was_running" = true ]; then
@@ -110,9 +125,11 @@ fi
 
 install -d -m 700 "$data"
 new_attempt=true
-sudo docker compose --project-directory /opt/merletsgo --env-file /etc/merletsgo.env up -d --no-build --pull never --wait --wait-timeout 60 ||
+sudo docker compose --project-name "$project" --project-directory /opt/merletsgo --env-file "$temporary/env" up -d --no-build --pull never --wait --wait-timeout 60 ||
   fail "Installatie mislukt; de oude container wordt zo mogelijk teruggezet."
 sudo systemctl daemon-reload
+env_installed=true
+sudo install -m 600 "$temporary/env" /etc/merletsgo.env
 new_timer_enabled=true
 sudo systemctl enable --now merletsgo-update.timer
 success=true

@@ -32,7 +32,9 @@ printf '%s\\n' fixture > "$4"
 printf '%s\\n' "$*" >> "$CALLS"
 case "$1" in
   docker) shift; exec docker "$@" ;;
-  install) exit 0 ;;
+  install)
+    if [ "$5" = /etc/merletsgo.env ]; then /bin/cat "$4" >> "$CALLS"; fi
+    exit 0 ;;
   systemctl)
     case "$2" in
       is-enabled) [ "$4" = merletsgo-update.timer ]; exit ;;
@@ -53,6 +55,8 @@ case "$1" in
         '{{.HostConfig.NetworkMode}}') echo host ;;
         '{{len .Mounts}}') echo 1 ;;
         '{{.State.Running}}') echo true ;;
+        '{{index .Config.Labels "com.docker.compose.project"}}')
+          if [ "$SCENARIO" = alternate-project ]; then echo merletsgo-alt; else echo merletsgo; fi ;;
         *'.merletsgo'*)
           if [ "$SCENARIO" = wrong-mount ]; then echo "$HOME"; else echo "$HOME/.merletsgo"; fi ;;
         *) exit 1 ;;
@@ -63,6 +67,11 @@ case "$1" in
   compose)
     case "$*" in
       *' up '*)
+        project=merletsgo
+        case "$*" in *'--project-name merletsgo-alt '*) project=merletsgo-alt ;; esac
+        old_project=merletsgo
+        if [ "$SCENARIO" = alternate-project ]; then old_project=merletsgo-alt; fi
+        if [ "$project" = "$old_project" ]; then /bin/rm -f "$STATE/merletsgo-before-merletsgo"; fi
         : > "$STATE/merletsgo"
         [ "$SCENARIO" != failed-start ] ;;
       *) exit 0 ;;
@@ -70,7 +79,7 @@ case "$1" in
   stop|start) [ -f "$STATE/$2" ] ;;
   rename) /bin/mv "$STATE/$2" "$STATE/$3" ;;
   rm)
-    if [ "$2" = -f ]; then /bin/rm -f "$STATE/$3"; else /bin/rm -f "$STATE/$2"; fi ;;
+    if [ "$2" = -f ]; then /bin/rm -f "$STATE/$3"; else /bin/rm "$STATE/$2"; fi ;;
   *) exit 1 ;;
 esac
 `,
@@ -103,7 +112,16 @@ test("installeert opnieuw met behoud van koppeling en instellingen", async () =>
   assert.equal(result.status, 0, result.stderr);
   assert.equal(oldData, "bestaande koppeling");
   assert.equal(oldSettings, "bestaande instellingen");
+  assert.match(log, /docker compose --project-name merletsgo-alt .* up /);
+  assert.match(log, /COMPOSE_PROJECT_NAME=merletsgo-alt/);
   assert.match(log, /systemctl enable --now merletsgo-update\.timer/);
+});
+
+test("wisselt terug naar het andere Compose-project bij herhaalde herinstallatie", async () => {
+  const { result, log } = await installation("alternate-project");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(log, /docker compose --project-name merletsgo .* up /);
+  assert.match(log, /COMPOSE_PROJECT_NAME=merletsgo\n/);
 });
 
 test("herstelt de bestaande container en timer als de installatie faalt", async () => {

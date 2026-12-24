@@ -67,9 +67,9 @@ jobs:
           printf '%s' '{"portal":"school","token":"test-token"}' > "$home/.merletsgo/connection.json"
           chmod 600 "$home/.merletsgo/connection.json"
           trap 'docker rm -f merletsgo-before-merletsgo merletsgo >/dev/null 2>&1 || true; sudo rm -f /opt/merletsgo/compose.yaml /opt/merletsgo/update.sh /etc/merletsgo.env /etc/systemd/system/merletsgo-update.service /etc/systemd/system/merletsgo-update.timer; sudo rmdir /opt/merletsgo 2>/dev/null || true' EXIT
-          docker run -d --name merletsgo --network host \
-            --user "$(id -u):$(id -g)" -e HOME=/home/node \
-            -v "$home/.merletsgo:/home/node/.merletsgo" ghcr.io/phjdreef/merletsgo:latest
+          export MERLETSGO_UID="$(id -u)" MERLETSGO_GID="$(id -g)"
+          export MERLETSGO_DATA_DIR="$home/.merletsgo"
+          docker compose --project-name merletsgo up -d --wait --wait-timeout 60
           cat > "$bin/curl" <<'EOF'
           #!/bin/sh
           set -eu
@@ -114,7 +114,13 @@ jobs:
             | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { if (!JSON.parse(s).connected) process.exit(1); });'
           HOME="$home" PATH="$bin:$PATH" sh scripts/install-updates.sh
           test "$(docker inspect --format '{{.State.Running}}' merletsgo)" = true
+          test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' merletsgo)" = merletsgo-alt
+          sudo grep -qx 'COMPOSE_PROJECT_NAME=merletsgo-alt' /etc/merletsgo.env
           test -f "$home/.merletsgo/connection.json"
+          HOME="$home" PATH="$bin:$PATH" sh scripts/install-updates.sh
+          test "$(docker inspect --format '{{.State.Running}}' merletsgo)" = true
+          test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' merletsgo)" = merletsgo
+          sudo grep -qx 'COMPOSE_PROJECT_NAME=merletsgo' /etc/merletsgo.env
       - name: Test automatisch bijwerken en terugzetten
         shell: bash
         run: |
