@@ -31,7 +31,10 @@ case "$1" in
 esac
 `,
       awk: `#!/bin/sh
-case "$*" in *'/etc/os-release'*) echo bookworm ;; *) exec /usr/bin/awk "$@" ;; esac
+case "$*" in
+  *'/etc/os-release'*) if [ "$SCENARIO" = trixie ]; then echo trixie; else echo bookworm; fi ;;
+  *) exec /usr/bin/awk "$@" ;;
+esac
 `,
       sudo: `#!/bin/sh
 printf '%s\\n' "$*" >> "$CALLS"
@@ -63,6 +66,7 @@ while [ "$#" -gt 0 ]; do
 done
 case "$url" in
   *kiosk.sh) printf '#!/bin/sh\\nexit 0\\n' > "$output" ;;
+  *screen-idle.sh) printf '#!/bin/sh\\nexit 0\\n' > "$output" ;;
   *install-updates.sh) printf '#!/bin/sh\\nprintf "updates-installed\\\\n" >> "$CALLS"\\n' > "$output" ;;
   *docker.com*) printf 'test-key\\n' > "$output" ;;
   http://127.0.0.1:3210/) exit 0 ;;
@@ -86,6 +90,7 @@ esac
     });
     const log = await readFile(calls, "utf8");
     let desktop = "";
+    let screenDesktop = "";
     let executable = false;
     try {
       desktop = await readFile(join(home, ".config", "autostart", "merletsgo.desktop"), "utf8");
@@ -94,7 +99,13 @@ esac
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    return { result, log, desktop, executable };
+    try {
+      screenDesktop = await readFile(join(home, ".config", "autostart", "merletsgo-screen-idle.desktop"), "utf8");
+      await access(join(home, ".local", "bin", "merletsgo-screen-idle"), constants.X_OK);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    return { result, log, desktop, screenDesktop, executable };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -110,6 +121,13 @@ test("configureert een desktop-Pi met een bestaande Docker-installatie", async (
   assert.match(desktop, /Name=MerLet's Go!/);
   assert.match(desktop, /merletsgo-kiosk/);
   assert.equal(executable, true);
+});
+
+test("configureert schermstandby voor Trixie", async () => {
+  const { result, log, screenDesktop } = await install("trixie", true);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(log, /apt-get install -y swayidle wlopm/);
+  assert.match(screenDesktop, /merletsgo-screen-idle/);
 });
 
 test("installeert Docker en Compose als deze nog niet aanwezig zijn", async (t) => {

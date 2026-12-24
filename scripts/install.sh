@@ -24,11 +24,14 @@ command -v lightdm >/dev/null 2>&1 || fail "Installeer Raspberry Pi OS met deskt
   fail "De ingestelde displaymanager is niet LightDM."
 
 temporary=$(mktemp -d)
-trap 'rm -f "$temporary/docker.asc" "$temporary/docker.sources" "$temporary/kiosk.sh" "$temporary/install-updates.sh" "$temporary/lightdm.conf" "$temporary/lightdm-output"; rmdir "$temporary"' EXIT
+trap 'rm -f "$temporary/docker.asc" "$temporary/docker.sources" "$temporary/kiosk.sh" "$temporary/screen-idle.sh" "$temporary/install-updates.sh" "$temporary/lightdm.conf" "$temporary/lightdm-output"; rmdir "$temporary"' EXIT
 
 echo "Chromium en de benodigde hulpmiddelen installeren..."
 sudo apt-get update
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl chromium
+if [ "$codename" = trixie ]; then
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y swayidle wlopm
+fi
 command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1 ||
   fail "Chromium is na installatie niet gevonden."
 
@@ -58,6 +61,10 @@ sudo docker compose version >/dev/null
 
 base=https://raw.githubusercontent.com/phjdreef/merletsgo/main
 curl -fsSL "$base/scripts/kiosk.sh" -o "$temporary/kiosk.sh"
+if [ "$codename" = trixie ]; then
+  curl -fsSL "$base/scripts/screen-idle.sh" -o "$temporary/screen-idle.sh"
+  sh -n "$temporary/screen-idle.sh"
+fi
 curl -fsSL "$base/scripts/install-updates.sh" -o "$temporary/install-updates.sh"
 sh -n "$temporary/kiosk.sh"
 sh -n "$temporary/install-updates.sh"
@@ -66,6 +73,10 @@ sh "$temporary/install-updates.sh"
 install -d -m 755 "$HOME/.local/bin" "$HOME/.config/autostart"
 install -m 700 "$temporary/kiosk.sh" "$HOME/.local/bin/merletsgo-kiosk"
 printf '[Desktop Entry]\nType=Application\nName=MerLet'\''s Go!\nExec="%s/.local/bin/merletsgo-kiosk"\n' "$HOME" > "$HOME/.config/autostart/merletsgo.desktop"
+if [ "$codename" = trixie ]; then
+  install -m 700 "$temporary/screen-idle.sh" "$HOME/.local/bin/merletsgo-screen-idle"
+  printf '[Desktop Entry]\nType=Application\nName=MerLet'\''s Go! schermstandby\nExec="%s/.local/bin/merletsgo-screen-idle"\n' "$HOME" > "$HOME/.config/autostart/merletsgo-screen-idle.desktop"
+fi
 printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$user" > "$temporary/lightdm.conf"
 sudo install -d -m 755 /etc/lightdm/lightdm.conf.d
 sudo install -m 644 "$temporary/lightdm.conf" /etc/lightdm/lightdm.conf.d/99-merletsgo.conf

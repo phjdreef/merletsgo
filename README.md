@@ -31,6 +31,8 @@ sudo reboot
 
 Na het aanmelden opent Chromium de app schermvullend. De eerste keer koppel je Zermelo met een persoonlijke koppelcode of partnercode. De app is alleen op de Pi bereikbaar via `http://127.0.0.1:3210`. Sluit de kiosk met Alt+F4. Het kioskvenster wacht bij het opstarten maximaal twee minuten op de app.
 
+Op Raspberry Pi OS Trixie met de standaard Labwc-desktop wordt het scherm na 15 minuten zonder invoer in standby gezet. Aanraken of scannen zou het scherm weer moeten wekken; dit hangt af van het scherm en de aansluiting. Andere scherm- of energiebesparingsinstellingen kunnen de timing beïnvloeden. Op Bookworm wordt schermstandby niet door dit script ingesteld. Deze instelling staat los van de wachttijd waarmee de app een rooster wist.
+
 ### Chromium en Docker: gebruikte commando's
 
 Het [installatiescript](./scripts/install.sh) voert onderstaande stappen zelf uit. Ze zijn ter informatie; voer ze niet nogmaals uit als het script is geslaagd. Voor Docker volgt het script de [officiële Debian-instructies](https://docs.docker.com/engine/install/debian/) voor `arm64`.
