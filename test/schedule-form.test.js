@@ -291,6 +291,38 @@ test("afspraakdatums en statussen volgen de gekozen taal", () => {
   assert.ok(screen.getByText("1 appointment"));
 });
 
+test("de afsprakenlijst kan worden gesleept met een als muis herkend touchscreen", () => {
+  const appointments = [{ start: 1797202800, end: 1797206400, subjects: ["Wiskunde"] }];
+  render(React.createElement(AppointmentList, { language: "nl", appointments, loading: false, week: "2026-W50" }));
+  const list = screen.getByRole("region", { name: "Roosterafspraken" });
+  const captured = [];
+  list.setPointerCapture = (id) => captured.push(id);
+  const pointer = (type, options) => {
+    const event = new window.MouseEvent(type, { bubbles: true, clientY: options.y, button: options.button ?? 0 });
+    Object.defineProperties(event, {
+      pointerId: { value: options.id ?? 1 },
+      pointerType: { value: options.pointerType ?? "mouse" },
+    });
+    fireEvent(list, event);
+  };
+
+  list.scrollTop = 100;
+  pointer("pointerdown", { y: 200 });
+  pointer("pointermove", { y: 150 });
+  assert.equal(list.scrollTop, 150);
+  assert.deepEqual(captured, [1]);
+  pointer("pointerup", { y: 150 });
+  pointer("pointermove", { y: 100 });
+  assert.equal(list.scrollTop, 150);
+
+  pointer("pointerdown", { y: 200, pointerType: "touch" });
+  pointer("pointermove", { y: 150, pointerType: "touch" });
+  pointer("pointerdown", { y: 200, button: 2 });
+  pointer("pointermove", { y: 150 });
+  assert.equal(list.scrollTop, 150);
+  assert.deepEqual(captured, [1]);
+});
+
 test("weekknoppen halen hetzelfde rooster op rond de jaarwisseling zonder dubbele aanvragen", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T10:00:00Z") });
   const requests = [];

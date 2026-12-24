@@ -16,6 +16,7 @@ export function AppointmentList({ language, appointments, loading, week }: Props
   const { day: dayFormat, time: timeFormat } = useMemo(() => dateFormats(language), [language]);
   const listRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLElement>(null);
+  const dragRef = useRef<{ pointerId: number; startY: number; scrollTop: number } | null>(null);
   const [, setClockTick] = useState(0);
   const sorted = useMemo(() => [...(appointments || [])].sort((a, b) => a.start - b.start), [appointments]);
   const now = Date.now() / 1000;
@@ -58,7 +59,26 @@ export function AppointmentList({ language, appointments, loading, week }: Props
         </div>
       </div>
       {loading ? <EmptyState text={t(language, "loadingSchedule")} /> : !appointments ? <EmptyState text={t(language, "scheduleInstructions")} /> : appointments.length === 0 ? <EmptyState text={t(language, "noAppointments")} /> :
-        <div ref={listRef} role="region" aria-label={t(language, "appointmentList")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto rounded-xl">
+        <div
+          ref={listRef}
+          role="region"
+          aria-label={t(language, "appointmentList")}
+          tabIndex={0}
+          className="min-h-0 flex-1 select-none overflow-y-auto rounded-xl"
+          onPointerDown={(event) => {
+            if (event.pointerType !== "mouse" || event.button !== 0) return;
+            dragRef.current = { pointerId: event.pointerId, startY: event.clientY, scrollTop: event.currentTarget.scrollTop };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const drag = dragRef.current;
+            if (drag?.pointerId !== event.pointerId) return;
+            event.currentTarget.scrollTop = drag.scrollTop + drag.startY - event.clientY;
+          }}
+          onPointerUp={(event) => { if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null; }}
+          onPointerCancel={(event) => { if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null; }}
+          onLostPointerCapture={(event) => { if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null; }}
+        >
           <div className="grid gap-2">{Array.from(days, ([day, entries]) => (
           <div key={day} className="rounded-xl border border-[#ecdfd9] bg-white shadow-[0_8px_24px_rgba(70,43,33,0.04)]">
             <h3 className="sticky top-0 z-10 rounded-t-xl border-b border-[#f1e9e5] bg-[#fffaf6] px-4 py-2 text-sm font-bold capitalize text-[#214d63]">{day}</h3>
