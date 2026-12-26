@@ -2,6 +2,7 @@ import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
 import lockfile from "proper-lockfile";
 import { isRecord, isSettings } from "../shared/types.js";
@@ -92,6 +93,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const input = await body(req);
   if (path === "/api/build") return reply(res, 200, { build });
+  if (path === "/api/speech/capacity") return reply(res, 200, { maxVoices: totalmem() >= 1.5 * 1024 ** 3 ? 4 : 1 });
   if (path === "/api/settings") return reply(res, 200, { settings: await loadSettings() });
   if (path === "/api/admin/status") return reply(res, 200, { configured: await pinConfigured() });
   if (path === "/api/admin/auth") {

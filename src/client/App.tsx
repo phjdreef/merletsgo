@@ -109,7 +109,15 @@ export default function App() {
   }, [language]);
 
   useEffect(() => {
-    if (settings) void prepareVoices(language);
+    if (!settings) return;
+    let active = true;
+    api.getVoiceCapacity().then((capacity) => {
+      if (active) void prepareVoices(language, capacity);
+    }).catch((failure: unknown) => {
+      console.error("Beschikbaar geheugen voor spraak bepalen mislukt:", failure);
+      if (active) void prepareVoices(language, 1);
+    });
+    return () => { active = false; };
   }, [language, !!settings]);
 
   function changeLanguage(value: string) {

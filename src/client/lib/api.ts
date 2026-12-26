@@ -68,6 +68,12 @@ export async function getBuild(): Promise<string> {
   return result.build;
 }
 
+export async function getVoiceCapacity(): Promise<1 | 4> {
+  const result = await post("speech/capacity");
+  if (result.maxVoices !== 1 && result.maxVoices !== 4) throw new LocalizedError("invalidServerResponse");
+  return result.maxVoices;
+}
+
 export async function saveSettings(settings: Settings, token: string | null): Promise<void> {
   const result = await post("settings/save", settings, undefined, token);
   if (!isSettings(result.settings)) throw new LocalizedError("invalidServerResponse");

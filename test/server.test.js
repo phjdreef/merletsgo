@@ -100,6 +100,7 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
       body: JSON.stringify(data),
     });
     assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: null });
+    assert.ok([1, 4].includes((await (await settingsRequest("speech/capacity")).json()).maxVoices));
     assert.deepEqual(await (await settingsRequest("admin/status")).json(), { configured: false });
     for (const path of ["settings/save", "connect", "disconnect", "kiosk/exit"]) {
       assert.equal((await settingsRequest(path)).status, 401, path);

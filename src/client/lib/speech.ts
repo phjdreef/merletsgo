@@ -6,6 +6,60 @@ type Voice = typeof dutchVoices[number] | typeof englishVoice;
 const pending = new Map<Voice, Promise<void>>();
 const ready = new Set<Voice>();
 const cacheName = "merletsgo-piper-voices-v1";
+let sessionLimit: 1 | 4 = 1;
+type VoiceData = [unknown, string];
+
+interface SpeechEngine {
+  phonemizer: Worker;
+  onnx: Worker;
+  moduleLoaded: boolean;
+  voices: Map<Voice, VoiceData>;
+  disposed: boolean;
+}
+
+let engine: SpeechEngine | null = null;
+let queue: Promise<void> = Promise.resolve();
+
+function exclusive<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const result = queue.then(() => {
+    signal?.throwIfAborted();
+    return work();
+  });
+  queue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+function disposeEngine(current: SpeechEngine): void {
+  if (current.disposed) return;
+  current.disposed = true;
+  if (engine === current) engine = null;
+  current.phonemizer.terminate();
+  current.onnx.terminate();
+  for (const [, url] of current.voices.values()) URL.revokeObjectURL(url);
+  current.voices.clear();
+}
+
+function getEngine(): SpeechEngine {
+  if (engine) return engine;
+  const phonemizer = new Worker("/worker/PhonemizeWebWorker.js", { type: "module" });
+  let onnx: Worker;
+  try {
+    onnx = new Worker("/worker/OnnxWebWorker.js", { type: "module" });
+  } catch (error) {
+    phonemizer.terminate();
+    throw error;
+  }
+  const current: SpeechEngine = { phonemizer, onnx, moduleLoaded: false, voices: new Map(), disposed: false };
+  try {
+    phonemizer.postMessage({ type: "constructor", data: { basePath: "/piper/" } });
+    onnx.postMessage({ type: "constructor", data: { basePath: "/onnx/", numThreads: 1 } });
+    engine = current;
+    return current;
+  } catch (error) {
+    disposeEngine(current);
+    throw error;
+  }
+}
 
 function voiceUrls(voice: Voice): [string, string] {
   const [locale, name, quality] = voice.split("-");
@@ -39,11 +93,13 @@ function prepareVoice(voice: Voice): Promise<void> {
   return promise;
 }
 
-export async function prepareVoices(language: Language): Promise<void> {
+export async function prepareVoices(language: Language, maxVoices: 1 | 4): Promise<void> {
+  sessionLimit = maxVoices;
   const voices: readonly Voice[] = language === "nl" ? dutchVoices : [englishVoice];
-  for (const voice of voices) {
+  for (const [index, voice] of voices.entries()) {
     try {
       await prepareVoice(voice);
+      if (index < sessionLimit) await warmVoice(voice);
     } catch (error) {
       console.error("Stem voorbereiden mislukt:", error);
     }
@@ -66,45 +122,75 @@ function speakWithSystemVoice(text: string, language: Language): void {
   window.speechSynthesis.speak(utterance);
 }
 
-function workerRequest<T>(worker: Worker, type: string, data: unknown[], signal?: AbortSignal): Promise<T> {
+function workerRequest<T>(current: SpeechEngine, worker: Worker, type: string, data: unknown[], signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const cleanup = () => { window.clearTimeout(timeout); signal?.removeEventListener("abort", abort); };
-    const abort = () => { cleanup(); reject(new DOMException("Afgebroken", "AbortError")); };
-    const timeout = window.setTimeout(() => { cleanup(); reject(new Error(`Spraakverwerking duurde te lang: ${type}`)); }, 30000);
+    if (signal?.aborted) { reject(signal.reason); return; }
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      signal?.removeEventListener("abort", abort);
+      worker.onmessage = null;
+      worker.onerror = null;
+    };
+    const fail = (error: unknown) => { cleanup(); disposeEngine(current); reject(error); };
+    const abort = () => fail(signal?.reason ?? new DOMException("Afgebroken", "AbortError"));
+    const timeout = window.setTimeout(() => fail(new Error(`Spraakverwerking duurde te lang: ${type}`)), 30000);
     worker.onmessage = (event: MessageEvent<T>) => { cleanup(); resolve(event.data); };
-    worker.onerror = (event) => { cleanup(); reject(new Error(event.message)); };
+    worker.onerror = (event) => fail(new Error(event.message));
     signal?.addEventListener("abort", abort, { once: true });
-    if (signal?.aborted) { abort(); return; }
-    worker.postMessage({ type, data });
+    try {
+      worker.postMessage({ type, data });
+    } catch (error) {
+      fail(error);
+    }
   });
 }
 
-async function generate(text: string, voice: Voice, signal?: AbortSignal): Promise<Blob> {
+async function loadVoice(current: SpeechEngine, voice: Voice, signal?: AbortSignal): Promise<VoiceData> {
+  const existing = current.voices.get(voice);
+  if (existing) return existing;
   const cache = await caches.open(cacheName);
   const [configUrl, modelUrl] = voiceUrls(voice);
   const [config, model] = await Promise.all([cache.match(configUrl), cache.match(modelUrl)]);
   if (!config || !model) throw new Error(`Stem niet beschikbaar: ${voice}`);
+  signal?.throwIfAborted();
   const modelUrlObject = URL.createObjectURL(await model.blob());
-  const phonemizer = new Worker("/worker/PhonemizeWebWorker.js", { type: "module" });
-  const onnx = new Worker("/worker/OnnxWebWorker.js", { type: "module" });
-  const abort = () => { phonemizer.terminate(); onnx.terminate(); };
-  signal?.addEventListener("abort", abort, { once: true });
   try {
-    if (signal?.aborted) throw new DOMException("Afgebroken", "AbortError");
-    const voiceData: [unknown, string] = [await config.json(), modelUrlObject];
-    phonemizer.postMessage({ type: "constructor", data: { basePath: "/piper/" } });
-    onnx.postMessage({ type: "constructor", data: { basePath: "/onnx/", numThreads: 1 } });
-    const phonemes = await workerRequest<unknown>(phonemizer, "phonemize", [text, voiceData], signal);
-    const result = await workerRequest<{ file: Blob }>(onnx, "generate", [phonemes, voiceData], signal);
-    return result.file;
-  } finally {
-    signal?.removeEventListener("abort", abort);
-    phonemizer.terminate();
-    onnx.terminate();
+    const voiceData: VoiceData = [await config.json(), modelUrlObject];
+    signal?.throwIfAborted();
+    await workerRequest(current, current.onnx, "loadSession", [voiceData], signal);
+    current.voices.set(voice, voiceData);
+    return voiceData;
+  } catch (error) {
     URL.revokeObjectURL(modelUrlObject);
+    throw error;
   }
 }
 
+async function getReadyVoice(voice: Voice, signal?: AbortSignal): Promise<{ current: SpeechEngine; voiceData: VoiceData }> {
+  let current = getEngine();
+  if (!current.voices.has(voice) && current.voices.size >= sessionLimit) {
+    disposeEngine(current);
+    current = getEngine();
+  }
+  if (!current.moduleLoaded) {
+    await workerRequest(current, current.phonemizer, "loadModule", [], signal);
+    current.moduleLoaded = true;
+  }
+  return { current, voiceData: await loadVoice(current, voice, signal) };
+}
+
+function warmVoice(voice: Voice): Promise<void> {
+  return exclusive(async () => { await getReadyVoice(voice); });
+}
+
+function generate(text: string, voice: Voice, signal?: AbortSignal): Promise<Blob> {
+  return exclusive(async () => {
+    const { current, voiceData } = await getReadyVoice(voice, signal);
+    const phonemes = await workerRequest<unknown>(current, current.phonemizer, "phonemize", [text, voiceData], signal);
+    const result = await workerRequest<{ file: Blob }>(current, current.onnx, "generate", [phonemes, voiceData], signal);
+    return result.file;
+  }, signal);
+}
 function playAudio(blob: Blob, signal?: AbortSignal): Promise<void> {
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);

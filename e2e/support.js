@@ -44,6 +44,8 @@ export async function mockAppApi(page, options = {}) {
 
     if (path === "/api/settings") {
       result = { settings: state.settings };
+    } else if (path === "/api/speech/capacity") {
+      result = options.voiceCapacityResult ?? { maxVoices: options.voiceCapacity ?? 4 };
     } else if (path === "/api/admin/status") {
       result = { configured: state.pinConfigured };
     } else if (path === "/api/admin/auth") {
