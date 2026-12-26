@@ -12,6 +12,7 @@ import { Button } from "./components/ui/button.js";
 import { useSettings } from "./lib/useSettings.js";
 import { useAppUpdates } from "./lib/useAppUpdates.js";
 import * as api from "./lib/api.js";
+import { prepareVoices } from "./lib/speech.js";
 
 const languageStorageKey = "merletsgo-language";
 const reloadApp = () => window.location.reload();
@@ -51,6 +52,10 @@ export default function App() {
     document.documentElement.lang = language;
     document.title = t(language, "appTitle");
   }, [language]);
+
+  useEffect(() => {
+    if (settings) void prepareVoices(language);
+  }, [language, !!settings]);
 
   function changeLanguage(value: string) {
     const nextLanguage = value === "en" ? "en" : "nl";
@@ -229,10 +234,10 @@ export default function App() {
           <ConnectionForm language={language} busy={busy} onConnect={connect} /> :
           <>
             <ScheduleForm language={language} busy={busy || loadingSchedule} canAutoFetch={!busy} collapsed={searchCollapsed} resetVersion={resetVersion} project={project} onSubmit={loadSchedule} onInputChange={invalidateSchedule} />
-            {(loadingSchedule || appointments !== null) && <AppointmentList language={language} appointments={appointments} loading={loadingSchedule} week={scheduleWeek} />}
+            {(loadingSchedule || appointments !== null) && <AppointmentList language={language} appointments={appointments} loading={loadingSchedule} week={scheduleWeek} reminderMinutes={settings.reminderMinutes} />}
           </>}
       </main>
-      <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onDisconnect={disconnect} />
+      <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onReminderChange={(value) => updateSettings({ reminderMinutes: value })} onDisconnect={disconnect} />
     </div>
   );
 }

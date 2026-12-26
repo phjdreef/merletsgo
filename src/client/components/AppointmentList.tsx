@@ -1,18 +1,22 @@
 import { BookOpen, CalendarDays, MapPin, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Appointment } from "../../shared/types.js";
+import { formatLocations } from "../../shared/appointment.js";
 import { translate as t } from "../../shared/i18n.js";
 import type { Language } from "../../shared/i18n.js";
 import { currentWeek, dateFormats } from "../lib/date.js";
+import { useScheduleSpeech } from "../lib/useScheduleSpeech.js";
 
 interface Props {
   language: Language;
   appointments: Appointment[] | null;
   loading: boolean;
   week: string | null;
+  reminderMinutes: number;
 }
 
-export function AppointmentList({ language, appointments, loading, week }: Props) {
+export function AppointmentList({ language, appointments, loading, week, reminderMinutes }: Props) {
+  useScheduleSpeech({ appointments, week, language, reminderMinutes });
   const { day: dayFormat, time: timeFormat } = useMemo(() => dateFormats(language), [language]);
   const listRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLElement>(null);
@@ -102,7 +106,7 @@ export function AppointmentList({ language, appointments, loading, week }: Props
                 </div>
                 <div className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#164d6b] px-2.5 py-1 text-sm font-bold text-white">
                   <MapPin size={14} aria-hidden="true" />
-                  <span>{t(language, "classroom")}: {item.locations?.join(", ") || t(language, "classroomUnknown")}</span>
+                  <span>{t(language, "classroom")}: {formatLocations(item.locations) || t(language, "classroomUnknown")}</span>
                 </div>
               </article>
             ))}</div>

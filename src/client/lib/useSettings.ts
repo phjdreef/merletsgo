@@ -31,7 +31,7 @@ export function useSettings(initialLanguage: Language) {
     setLoadError(null);
     api.getSettings().then((stored) => {
       if (!active) return;
-      const next = stored ?? { language: initialLanguage, inactivitySeconds: 10, project: "", selectedProject: "" };
+      const next = stored ?? { language: initialLanguage, inactivitySeconds: 10, reminderMinutes: 5, project: "", selectedProject: "" };
       current.current = next;
       setSettings(next);
       if (!stored) save(next);

@@ -19,10 +19,11 @@ interface Props {
   onLanguageChange: (value: string) => void;
   onProjectChange: (value: string, selected: boolean) => void;
   onInactivityChange: (value: number) => void;
+  onReminderChange: (value: number) => void;
   onDisconnect: () => void;
 }
 
-export function AppFooter({ language, status, settings, projects, projectMessage, busy, resetVersion, onLanguageChange, onProjectChange, onInactivityChange, onDisconnect }: Props) {
+export function AppFooter({ language, status, settings, projects, projectMessage, busy, resetVersion, onLanguageChange, onProjectChange, onInactivityChange, onReminderChange, onDisconnect }: Props) {
   return (
     <footer className="mx-auto flex w-full max-w-6xl shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 pb-2 text-xs sm:px-5">
       <p className="flex items-center gap-2 font-medium text-[#748187]"><LockKeyhole size={14} /> {t(language, "privacy")}</p>
@@ -44,7 +45,7 @@ export function AppFooter({ language, status, settings, projects, projectMessage
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <ProjectSettings key={settings ? `loaded-${resetVersion}` : "loading"} language={language} projects={projects} projectMessage={projectMessage} settings={settings} connected={status.state === "connected"} onProjectChange={onProjectChange} onInactivityChange={onInactivityChange} />
+        <ProjectSettings key={settings ? `loaded-${resetVersion}` : "loading"} language={language} projects={projects} projectMessage={projectMessage} settings={settings} connected={status.state === "connected"} onProjectChange={onProjectChange} onInactivityChange={onInactivityChange} onReminderChange={onReminderChange} />
         {status.state === "connected" && <Button variant="ghost" className="h-11 px-1 text-xs font-bold text-[#6d5e59] hover:text-[#a54237]" onClick={onDisconnect} disabled={busy}><LogOut size={15} /> {t(language, "disconnect")}</Button>}
       </div>
     </footer>

@@ -110,10 +110,14 @@ Een barcodescanner die als toetsenbord een leerlingnummer van tien cijfers doorg
 
 De app start standaard in het Nederlands. Kies onderaan bij de taalkeuze Nederlands of Engels. De taal, wachttijd en het roosterproject worden lokaal op de server opgeslagen in `~/.merletsgo/settings.json` en blijven na een herstart behouden. Ontkoppelen wist het gekozen roosterproject. Roosterinhoud en eventuele foutdetails van Zermelo zelf blijven in hun oorspronkelijke taal. De appteksten en vertalingen staan in `src/shared/i18n.ts`.
 
+Nederlandse spraakmeldingen wisselen willekeurig tussen de Piper-stemmen Alex, Ronnie en Pim; Engels gebruikt Amy. Deze stemmen zijn alleen beschikbaar in mediumkwaliteit, niet in high. Via **Instellingen** kun je een voorbeeld afspelen en instellen hoeveel minuten vóór een les de melding klinkt (1–60 minuten; standaard 5). De browser haalt de modellen bij het eerste gebruik op van [Hugging Face](https://huggingface.co/rhasspy/piper-voices) (ongeveer 63 MB per stem) en bewaart ze lokaal. De roostertekst wordt op het apparaat verwerkt en niet naar die dienst gestuurd. Tijdens het downloaden of als de lokale stem niet beschikbaar is, gebruikt de app de ingebouwde browserstem. De Nederlandse modellen zijn CC0; de [modelkaart van Amy](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/amy/medium) verwijst voor de licentie naar [Mimic 3 voices](https://github.com/MycroftAI/mimic3-voices). De eerste download en de lokale verwerking kunnen op een Raspberry Pi 3 langer duren.
+
 De app luistert alleen op `127.0.0.1` en is bedoeld voor één lokale gebruiker. Het tokenbestand is niet versleuteld; gebruik de app daarom niet op een gedeeld account en beveilig je computer.
 
 ## Testen
 
 `npm test` bouwt de app en voert de tests uit.
+
+De Playwright-tests bootsen Zermelo na met een rooster voor vandaag; een echte roosterverbinding is niet nodig. Installeer Chromium eenmalig met `npx playwright install chromium` en voer ze uit met `npm run test:e2e`.
 
 Bronnen: [authenticatie en autorisatie](https://docs.zportal.nl/docs/authentication_and_authorization.html), [liveschedule](https://docs.zportal.nl/docs/liveschedule.html), [appointments](https://docs.zportal.nl/docs/appointments.html), [API-formaat](https://docs.zportal.nl/docs/de_zermelo_api.html).

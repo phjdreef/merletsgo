@@ -59,7 +59,10 @@ export async function loadSettings(): Promise<Settings | null> {
     if (isMissing(error)) return null;
     throw error;
   }
-  const settings: unknown = JSON.parse(contents);
+  const stored: unknown = JSON.parse(contents);
+  const settings: unknown = isRecord(stored) && !Object.hasOwn(stored, "reminderMinutes")
+    ? { ...stored, reminderMinutes: 5 }
+    : stored;
   if (!isSettings(settings)) throw new LocalizedError("invalidStoredSettings");
   return settings;
 }

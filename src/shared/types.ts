@@ -32,6 +32,7 @@ export interface ScheduleInput {
 export interface Settings {
   language: "nl" | "en";
   inactivitySeconds: number;
+  reminderMinutes: number;
   project: string;
   selectedProject: string;
 }
@@ -44,6 +45,8 @@ export function isSettings(value: unknown): value is Settings {
   return isRecord(value) && (value.language === "nl" || value.language === "en") &&
     typeof value.inactivitySeconds === "number" && Number.isInteger(value.inactivitySeconds) &&
     value.inactivitySeconds >= 5 && value.inactivitySeconds <= 300 &&
+    typeof value.reminderMinutes === "number" && Number.isInteger(value.reminderMinutes) &&
+    value.reminderMinutes >= 1 && value.reminderMinutes <= 60 &&
     typeof value.project === "string" && value.project.length <= 64 &&
     typeof value.selectedProject === "string" && value.selectedProject.length <= 64 &&
     (value.selectedProject === "" || value.selectedProject === value.project);

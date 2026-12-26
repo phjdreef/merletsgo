@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "start": "npm run build && node dist/server/server.js",
     "test": "npm run build && node --test",
+    "test:e2e": "playwright test",
     "version:patch": "node scripts/release.js patch",
     "version:minor": "node scripts/release.js minor",
     "version:major": "node scripts/release.js major"
@@ -28,6 +29,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
@@ -37,8 +39,10 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "~27.0.1",
+    "piper-tts-web": "^1.1.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "vite-plugin-static-copy": "^4.1.1"
   }
 }

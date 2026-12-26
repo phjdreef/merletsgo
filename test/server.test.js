@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,10 +64,19 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
     const page = await fetch(origin);
     assert.equal(page.status, 200);
     assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
+    assert.match(page.headers.get("content-security-policy"), /connect-src 'self' blob: https:\/\/huggingface\.co/);
+    assert.match(page.headers.get("content-security-policy"), /media-src 'self' blob:/);
+    assert.equal(page.headers.get("cross-origin-opener-policy"), "same-origin");
+    assert.equal(page.headers.get("cross-origin-embedder-policy"), "require-corp");
     const html = await page.text();
     const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
     assert.equal(assets.length, 2);
     for (const asset of assets) assert.equal((await fetch(origin + asset)).status, 200);
+    for (const asset of ["/piper/piper_phonemize.wasm", "/piper/piper_phonemize.data", "/onnx/ort-wasm-simd-threaded.wasm", "/worker/OnnxWebWorker.js", "/worker/PhonemizeWebWorker.js"]) {
+      const response = await fetch(origin + asset);
+      assert.equal(response.status, 200, asset);
+      if (asset.endsWith(".wasm")) assert.equal(response.headers.get("content-type"), "application/wasm");
+    }
     assert.equal((await fetch(`${origin}/assets/ontbreekt.js`)).status, 404);
     const request = (requestOrigin) => fetch(`${origin}/api/status`, {
       method: "POST",
@@ -90,8 +99,14 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
       body: JSON.stringify(data),
     });
     assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: null });
-    const settings = { language: "en", inactivitySeconds: 45, project: "123", selectedProject: "" };
+    const oldSettings = { language: "en", inactivitySeconds: 45, project: "123", selectedProject: "" };
+    await writeFile(join(home, ".merletsgo", "settings.json"), JSON.stringify(oldSettings));
+    assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: { ...oldSettings, reminderMinutes: 5 } });
+    const settings = { ...oldSettings, reminderMinutes: 12 };
     assert.equal((await settingsRequest("settings/save", { ...settings, inactivitySeconds: 4 })).status, 400);
+    for (const reminderMinutes of [0, 61, 1.5, null]) {
+      assert.equal((await settingsRequest("settings/save", { ...settings, reminderMinutes })).status, 400);
+    }
     assert.equal((await settingsRequest("settings/save", settings)).status, 200);
     assert.equal((await stat(join(home, ".merletsgo", "settings.json"))).mode & 0o777, 0o600);
     child.kill("SIGTERM");

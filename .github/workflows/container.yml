@@ -24,6 +24,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       - name: Bouw de ARM64-image
         run: docker build --build-arg APP_BUILD=${{ github.sha }} --tag ghcr.io/phjdreef/merletsgo:latest .
       - name: Test de container en blijvende opslag
@@ -51,7 +53,7 @@ jobs:
           check_app
           curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:3210' \
             -H 'Content-Type: application/json' \
-            -d '{"language":"nl","inactivitySeconds":10,"project":"","selectedProject":""}' \
+            -d '{"language":"nl","inactivitySeconds":10,"reminderMinutes":5,"project":"","selectedProject":""}' \
             http://127.0.0.1:3210/api/settings/save >/dev/null
           test -f "$data/settings.json"
           docker restart merletsgo-smoke

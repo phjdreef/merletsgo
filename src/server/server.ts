@@ -48,9 +48,10 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 
 async function serveFile(res: ServerResponse, path: string): Promise<boolean> {
   const asset = /^\/assets\/[a-zA-Z0-9_.-]+\.(js|css)$/.exec(path);
-  if (path !== "/" && !asset) return false;
+  const runtime = /^\/(?:piper\/piper_phonemize\.(?:wasm|data)|onnx\/ort-wasm-simd-threaded\.wasm|worker\/(?:OnnxWebWorker|PhonemizeWebWorker)\.js)$/.test(path);
+  if (path !== "/" && !asset && !runtime) return false;
   const file = path === "/" ? "index.html" : path.slice(1);
-  const type = path === "/" ? "text/html" : asset?.[1] === "js" ? "text/javascript" : "text/css";
+  const type = path === "/" ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
   let content: Buffer;
   try {
     content = await readFile(join(clientDir, file));
@@ -59,11 +60,13 @@ async function serveFile(res: ServerResponse, path: string): Promise<boolean> {
     throw error;
   }
   res.writeHead(200, {
-    "Content-Type": `${type}; charset=utf-8`,
+    "Content-Type": type.startsWith("text/") ? `${type}; charset=utf-8` : type,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://huggingface.co https://*.aws.cdn.hf.co; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
   });
   res.end(content);
   return true;
@@ -82,8 +85,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/settings") return reply(res, 200, { settings: await loadSettings() });
   if (path === "/api/settings/save") {
     if (!isSettings(input)) return replyError(res, 400, "invalidSettings");
-    const { language, inactivitySeconds, project, selectedProject } = input;
-    const settings = { language, inactivitySeconds, project, selectedProject };
+    const { language, inactivitySeconds, reminderMinutes, project, selectedProject } = input;
+    const settings = { language, inactivitySeconds, reminderMinutes, project, selectedProject };
     await saveSettings(settings);
     return reply(res, 200, { settings });
   }

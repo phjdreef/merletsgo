@@ -6,6 +6,7 @@ import type { Project, Settings } from "../../shared/types.js";
 import { Input } from "./ui/input.js";
 import { Button } from "./ui/button.js";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "./ui/dropdown-menu.js";
+import { previewVoice } from "../lib/speech.js";
 
 interface Props {
   language: Language;
@@ -15,12 +16,17 @@ interface Props {
   connected: boolean;
   onProjectChange: (value: string, selected: boolean) => void;
   onInactivityChange: (value: number) => void;
+  onReminderChange: (value: number) => void;
 }
 
-export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange }: Props) {
+export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange, onReminderChange }: Props) {
   const [seconds, setSeconds] = useState(String(settings?.inactivitySeconds ?? 10));
   const [invalidSeconds, setInvalidSeconds] = useState(false);
+  const [minutes, setMinutes] = useState(String(settings?.reminderMinutes ?? 5));
+  const [invalidMinutes, setInvalidMinutes] = useState(false);
+  const [previewState, setPreviewState] = useState<"idle" | "loading" | "error">("idle");
   useEffect(() => { if (settings) setSeconds(String(settings.inactivitySeconds)); }, [settings?.inactivitySeconds]);
+  useEffect(() => { if (settings) setMinutes(String(settings.reminderMinutes)); }, [settings?.reminderMinutes]);
   function saveSeconds() {
     const value = Number(seconds);
     if (!seconds.trim() || !Number.isInteger(value) || value < 5 || value > 300) {
@@ -30,8 +36,27 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
     setInvalidSeconds(false);
     if (value !== settings?.inactivitySeconds) onInactivityChange(value);
   }
+  function saveMinutes() {
+    const value = Number(minutes);
+    if (!minutes.trim() || !Number.isInteger(value) || value < 1 || value > 60) {
+      setInvalidMinutes(true);
+      return;
+    }
+    setInvalidMinutes(false);
+    if (value !== settings?.reminderMinutes) onReminderChange(value);
+  }
   const projectLabel = (item: Project) => `${item.school || t(language, "school")} · ${item.year || t(language, "unknownYear")} · ${item.id}`;
   const selected = projects.find((item) => String(item.id) === settings?.selectedProject);
+  async function playPreview() {
+    setPreviewState("loading");
+    try {
+      await previewVoice(t(language, "speechPreviewText"), language);
+      setPreviewState("idle");
+    } catch (error) {
+      console.error("Stemvoorbeeld mislukt:", error);
+      setPreviewState("error");
+    }
+  }
   return (
     <details className="relative">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-bold text-[#6d5e59] hover:text-[#a54237]"><Settings2 size={14} /> {t(language, "settings")}</summary>
@@ -42,6 +67,14 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
             <Input type="number" min={5} max={300} step={1} className="h-11 rounded-lg bg-white py-2 text-sm" value={seconds} disabled={!settings} aria-invalid={invalidSeconds} onChange={(event) => { setSeconds(event.target.value); setInvalidSeconds(false); }} onBlur={saveSeconds} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
           </label>
           {invalidSeconds && <p className="text-sm text-[#963d35]" role="alert">{t(language, "invalidInactivity")}</p>}
+          <label className="field-label">{t(language, "reminderMinutes")}
+            <Input type="number" min={1} max={60} step={1} className="h-11 rounded-lg bg-white py-2 text-sm" value={minutes} disabled={!settings} aria-invalid={invalidMinutes} onChange={(event) => { setMinutes(event.target.value); setInvalidMinutes(false); }} onBlur={saveMinutes} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+          </label>
+          {invalidMinutes && <p className="text-sm text-[#963d35]" role="alert">{t(language, "invalidReminderMinutes")}</p>}
+          <div>
+            <Button type="button" variant="outline" className="min-h-11 w-full" disabled={previewState === "loading"} onClick={() => void playPreview()}>{t(language, previewState === "loading" ? "speechPreviewLoading" : "speechPreview")}</Button>
+            {previewState === "error" && <p className="mt-1 text-sm text-[#963d35]" role="alert">{t(language, "speechPreviewError")}</p>}
+          </div>
           {connected && settings && <>
           <div className="field-label">{t(language, "project")}
             <DropdownMenu modal={false}>
