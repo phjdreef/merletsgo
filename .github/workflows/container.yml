@@ -51,13 +51,25 @@ jobs:
           check_app
           docker restart merletsgo-smoke
           check_app
+          test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
+            -H 'Origin: http://127.0.0.1:3210' -H 'Content-Type: application/json' \
+            -d '{"language":"nl","inactivitySeconds":10,"reminderMinutes":5,"project":"","selectedProject":""}' \
+            http://127.0.0.1:3210/api/settings/save)" = 401
+          token="$(curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:3210' \
+            -H 'Content-Type: application/json' -d '{"setup":true,"pin":"123456"}' \
+            http://127.0.0.1:3210/api/admin/auth \
+            | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { const r = JSON.parse(s); if (!/^[0-9a-f]{64}$/.test(r.token)) process.exit(1); process.stdout.write(r.token); });')"
           curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:3210' \
-            -H 'Content-Type: application/json' \
+            -H 'Content-Type: application/json' -H "X-Admin-Token: $token" \
             -d '{"language":"nl","inactivitySeconds":10,"reminderMinutes":5,"project":"","selectedProject":""}' \
             http://127.0.0.1:3210/api/settings/save >/dev/null
           test -f "$data/settings.json"
           docker restart merletsgo-smoke
           check_app
+          curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:3210' \
+            -H 'Content-Type: application/json' -d '{"setup":false,"pin":"123456"}' \
+            http://127.0.0.1:3210/api/admin/auth \
+            | node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { if (!/^[0-9a-f]{64}$/.test(JSON.parse(s).token)) process.exit(1); });'
       - name: Test herinstallatie van bestaande Pi-installatie
         shell: bash
         run: |
