@@ -3,12 +3,22 @@ import { isLocalizedMessage, LocalizedError } from "../../shared/i18n.js";
 import { isAppointment } from "../../shared/appointment.js";
 import type { Appointment, Project, ScheduleInput, Settings } from "../../shared/types.js";
 
-async function post(path: string, input: object = {}, signal?: AbortSignal): Promise<Record<string, unknown>> {
+let adminToken: string | null = null;
+
+export function setAdminToken(token: string | null): void {
+  adminToken = token;
+}
+
+export function getAdminToken(): string | null {
+  return adminToken;
+}
+
+async function post(path: string, input: object = {}, signal?: AbortSignal, token: string | null = null): Promise<Record<string, unknown>> {
   let response: Response;
   try {
     response = await fetch(`/api/${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(token && { "X-Admin-Token": token }) },
       body: JSON.stringify(input),
       ...(signal && { signal }),
     });
@@ -58,19 +68,44 @@ export async function getBuild(): Promise<string> {
   return result.build;
 }
 
-export async function saveSettings(settings: Settings): Promise<void> {
-  const result = await post("settings/save", settings);
+export async function saveSettings(settings: Settings, token: string | null): Promise<void> {
+  const result = await post("settings/save", settings, undefined, token);
   if (!isSettings(result.settings)) throw new LocalizedError("invalidServerResponse");
 }
 
+export async function saveLanguage(language: Settings["language"]): Promise<void> {
+  const result = await post("settings/language", { language });
+  if (!isSettings(result.settings)) throw new LocalizedError("invalidServerResponse");
+}
+
+export async function adminStatus(): Promise<boolean> {
+  const result = await post("admin/status");
+  if (typeof result.configured !== "boolean") throw new LocalizedError("invalidServerResponse");
+  return result.configured;
+}
+
+export async function authenticate(pin: string, setup: boolean): Promise<string> {
+  const result = await post("admin/auth", { pin, setup });
+  if (typeof result.token !== "string" || !/^[0-9a-f]{64}$/.test(result.token)) throw new LocalizedError("invalidServerResponse");
+  return result.token;
+}
+
+export async function endAdmin(token: string): Promise<void> {
+  await post("admin/end", {}, undefined, token);
+}
+
+export async function exitKiosk(): Promise<void> {
+  await post("kiosk/exit", {}, undefined, adminToken);
+}
+
 export async function connect(portal: string, code: string): Promise<string> {
-  const result = await post("connect", { portal, code });
+  const result = await post("connect", { portal, code }, undefined, adminToken);
   if (typeof result.portal !== "string") throw new LocalizedError("invalidPortalResponse");
   return result.portal;
 }
 
 export async function disconnect(): Promise<void> {
-  await post("disconnect");
+  await post("disconnect", {}, undefined, adminToken);
 }
 
 export async function getProjects(): Promise<Project[]> {

@@ -123,6 +123,7 @@ export function ScheduleForm({ language, busy, canAutoFetch, collapsed, resetVer
       if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       const now = Date.now();
       const target = event.target;
+      if (target instanceof HTMLElement && target.closest('[role="dialog"]')) return;
       if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true']"))) {
         if (scan.current.timer !== null) window.clearTimeout(scan.current.timer);
         scan.current.timer = null;

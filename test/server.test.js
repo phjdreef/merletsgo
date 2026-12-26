@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,12 +93,32 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
     });
     assert.equal(schedule.status, 401);
     assert.deepEqual((await schedule.json()).localized, { key: "connectFirst" });
-    const settingsRequest = (path, data = {}) => fetch(`${origin}/api/${path}`, {
+    let token;
+    const settingsRequest = (path, data = {}, authorized = true) => fetch(`${origin}/api/${path}`, {
       method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
+      headers: { Origin: origin, "Content-Type": "application/json", ...(authorized && token && { "X-Admin-Token": token }) },
       body: JSON.stringify(data),
     });
     assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: null });
+    assert.deepEqual(await (await settingsRequest("admin/status")).json(), { configured: false });
+    for (const path of ["settings/save", "connect", "disconnect", "kiosk/exit"]) {
+      assert.equal((await settingsRequest(path)).status, 401, path);
+    }
+    assert.equal((await settingsRequest("admin/auth", { setup: true, pin: "123" })).status, 400);
+    const attempts = await Promise.all([
+      settingsRequest("admin/auth", { setup: true, pin: "123456" }),
+      settingsRequest("admin/auth", { setup: true, pin: "123456" }),
+    ]);
+    assert.deepEqual(attempts.map((response) => response.status).sort(), [200, 400]);
+    const setup = attempts.find((response) => response.status === 200);
+    assert.equal(setup.status, 200);
+    token = (await setup.json()).token;
+    assert.match(token, /^[0-9a-f]{64}$/);
+    assert.equal((await stat(join(home, ".merletsgo", "admin-pin.json"))).mode & 0o777, 0o600);
+    assert.doesNotMatch(await readFile(join(home, ".merletsgo", "admin-pin.json"), "utf8"), /123456|999999/);
+    assert.equal((await settingsRequest("admin/auth", { setup: true, pin: "999999" })).status, 400);
+    assert.equal((await settingsRequest("admin/auth", { setup: false, pin: "999999" })).status, 400);
+    assert.equal((await settingsRequest("settings/language", { language: "en", project: "100" })).status, 400);
     const oldSettings = { language: "en", inactivitySeconds: 45, project: "123", selectedProject: "" };
     await writeFile(join(home, ".merletsgo", "settings.json"), JSON.stringify(oldSettings));
     assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: { ...oldSettings, reminderMinutes: 5 } });
@@ -108,6 +128,25 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
       assert.equal((await settingsRequest("settings/save", { ...settings, reminderMinutes })).status, 400);
     }
     assert.equal((await settingsRequest("settings/save", settings)).status, 200);
+    assert.equal((await settingsRequest("settings/save", settings, false)).status, 401);
+    assert.equal((await settingsRequest("settings/language", { language: "nl" }, false)).status, 200);
+    assert.deepEqual((await (await settingsRequest("settings")).json()).settings, { ...settings, language: "nl" });
+    assert.equal((await settingsRequest("settings/save", settings)).status, 200);
+    assert.equal((await settingsRequest("kiosk/exit")).status, 400);
+    const dataDir = join(home, ".merletsgo");
+    await writeFile(join(dataDir, "kiosk.ready"), "");
+    await writeFile(join(dataDir, "kiosk.ack"), "stale");
+    const exitRequest = settingsRequest("kiosk/exit");
+    let requestId;
+    for (let i = 0; i < 50; i++) {
+      try { requestId = await readFile(join(dataDir, "kiosk.request"), "utf8"); break; }
+      catch (error) { if (error.code !== "ENOENT") throw error; }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.match(requestId, /^[0-9a-f-]{36}$/);
+    await writeFile(join(dataDir, "kiosk.ack"), requestId);
+    assert.equal((await exitRequest).status, 200);
+    await unlink(join(dataDir, "kiosk.ready"));
     assert.equal((await stat(join(home, ".merletsgo", "settings.json"))).mode & 0o777, 0o600);
     child.kill("SIGTERM");
     await once(child, "exit");
@@ -117,6 +156,19 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
     });
     await once(child.stdout, "data");
     assert.deepEqual(await (await settingsRequest("settings")).json(), { settings });
+    assert.equal((await settingsRequest("settings/save", settings)).status, 401);
+    assert.deepEqual(await (await settingsRequest("admin/status")).json(), { configured: true });
+    const login = await settingsRequest("admin/auth", { setup: false, pin: "123456" });
+    assert.equal(login.status, 200);
+    token = (await login.json()).token;
+    await settingsRequest("admin/end");
+    assert.equal((await settingsRequest("disconnect")).status, 401);
+    for (let i = 0; i < 5; i++) {
+      const wrong = await settingsRequest("admin/auth", { setup: false, pin: "999999" });
+      assert.equal((await wrong.json()).localized.key, "wrongPin");
+    }
+    const blocked = await settingsRequest("admin/auth", { setup: false, pin: "123456" });
+    assert.equal((await blocked.json()).localized.key, "pinRateLimited");
   } finally {
     if (child.exitCode === null) {
       child.kill();

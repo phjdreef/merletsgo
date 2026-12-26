@@ -17,7 +17,8 @@ export async function mockAppApi(page, options = {}) {
       selectedProject: "",
       ...options.settings,
     },
-    requests: { projects: [], saves: [], schedules: [] },
+    requests: { projects: [], saves: [], schedules: [], auth: [] },
+    pinConfigured: options.pinConfigured ?? true,
   };
 
   await page.addInitScript(() => {
@@ -42,6 +43,23 @@ export async function mockAppApi(page, options = {}) {
     let result;
 
     if (path === "/api/settings") {
+      result = { settings: state.settings };
+    } else if (path === "/api/admin/status") {
+      result = { configured: state.pinConfigured };
+    } else if (path === "/api/admin/auth") {
+      state.requests.auth.push(input);
+      if (input.setup || input.pin === "123456") {
+        state.pinConfigured = true;
+        result = { token: "a".repeat(64) };
+      } else {
+        result = apiResponse({ localized: { key: "wrongPin" } }, 400);
+      }
+    } else if (path === "/api/admin/end") {
+      result = { ended: true };
+    } else if (path === "/api/kiosk/exit") {
+      result = options.kioskResult ?? apiResponse({ localized: { key: "kioskUnavailable" } }, 400);
+    } else if (path === "/api/settings/language") {
+      state.settings = { ...state.settings, language: input.language };
       result = { settings: state.settings };
     } else if (path === "/api/settings/save") {
       state.requests.saves.push(input);
@@ -88,6 +106,14 @@ export async function mockAppApi(page, options = {}) {
 
 export async function openApp(page) {
   await page.goto("/");
+}
+
+export async function unlockSettings(page) {
+  await page.locator("footer summary").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Voer de beheerpincode in|Enter the administrator PIN/).fill("123456");
+  await dialog.getByRole("button", { name: /Doorgaan|Continue/ }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 export async function waitForSchedules(api, count) {

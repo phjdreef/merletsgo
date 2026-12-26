@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiResponse, enterStudent, mockAppApi, openApp, waitForSchedules } from "./support.js";
+import { apiResponse, enterStudent, mockAppApi, openApp, unlockSettings, waitForSchedules } from "./support.js";
 
 const oldAppointment = {
   start: 1797202800,
@@ -8,7 +8,9 @@ const oldAppointment = {
 };
 
 async function openSettings(page) {
-  await page.locator("footer summary").click();
+  const open = await page.locator("footer details").evaluate((element) => element.open);
+  if (open) await page.locator("footer summary").click();
+  else await unlockSettings(page);
 }
 
 async function enterStudentWithClock(page, api, student) {
@@ -16,6 +18,88 @@ async function enterStudentWithClock(page, api, student) {
   await page.clock.runFor(300);
   await waitForSchedules(api, 1);
 }
+
+test("pincode instellen, opnieuw vragen en kioskfout tonen", async ({ page }) => {
+  const api = await mockAppApi(page, { pinConfigured: false });
+  await openApp(page);
+  await page.locator("footer summary").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Kies een pincode van 6 tot 10 cijfers.", { exact: false })).toBeVisible();
+  for (const digit of "123456") await dialog.getByRole("button", { name: digit, exact: true }).click();
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await dialog.getByLabel("Herhaal de pincode").fill("111111");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("komen niet overeen");
+  await dialog.getByLabel("Herhaal de pincode").fill("123456");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.requests.auth).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Kiosk verlaten" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Voer de beheerpincode in").fill("999999");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Onjuiste pincode");
+  await dialog.getByLabel("Voer de beheerpincode in").fill("123456");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Werk eerst het kioskscript");
+
+  await unlockSettings(page);
+  expect(api.requests.auth).toHaveLength(4);
+});
+
+test("pincode werkt met de echte lokale server en blijft na herladen ingesteld", async ({ page }) => {
+  await page.route("https://huggingface.co/**", (route) => route.abort());
+  await openApp(page);
+  const unauthorized = await page.evaluate(async () => (await fetch("/api/disconnect", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+  })).status);
+  expect(unauthorized).toBe(401);
+  await page.getByRole("button", { name: "Koppelen", exact: true }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Voer de beheerpincode in").fill("123456");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await dialog.getByLabel("Herhaal de pincode").fill("123456");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(page.getByLabel("Portalnaam")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Koppelen", exact: true }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Voer de beheerpincode in").fill("999999");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Onjuiste pincode");
+  await dialog.getByLabel("Voer de beheerpincode in").fill("123456");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(page.getByLabel("Portalnaam")).toBeVisible();
+});
+
+test("beheerscherm sluit na inactiviteit en koppelen vraagt pincode", async ({ page }) => {
+  await page.clock.install();
+  await mockAppApi(page, { status: { connected: false } });
+  await openApp(page);
+  await expect(page.getByLabel("Portalnaam")).toHaveCount(0);
+  await page.getByRole("button", { name: "Koppelen", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Voer de beheerpincode in").fill("123456");
+  await dialog.getByRole("button", { name: "Doorgaan" }).click();
+  await expect(page.getByLabel("Portalnaam")).toBeVisible();
+  await page.clock.runFor(60_001);
+  await expect(page.getByLabel("Portalnaam")).toHaveCount(0);
+  await page.getByRole("button", { name: "Koppelen", exact: true }).click();
+  await expect(dialog).toBeVisible();
+});
+
+test("slaat een actief instellingenveld op voordat beheer door inactiviteit sluit", async ({ page }) => {
+  await page.clock.install();
+  const api = await mockAppApi(page);
+  await openApp(page);
+  await unlockSettings(page);
+  await page.getByLabel("Terug naar start na (seconden)").fill("25");
+  await page.clock.runFor(60_001);
+  await expect(page.locator("footer details")).not.toHaveAttribute("open");
+  await expect.poll(() => api.settings.inactivitySeconds).toBe(25);
+});
 
 test("instellingen en versie blijven bewaard na opnieuw laden", async ({ page }) => {
   const api = await mockAppApi(page, {
@@ -85,6 +169,33 @@ test("een mislukte opslag van instellingen kan opnieuw worden geprobeerd", async
   await expect(alert).toHaveCount(0);
   expect(attempts).toBe(2);
   await expect.poll(() => api.settings.inactivitySeconds).toBe(25);
+});
+
+test("een taalwijziging verbergt een mislukte beheersave niet en opnieuw proberen vraagt de pincode", async ({ page }) => {
+  const api = await mockAppApi(page, {
+    onSave: (settings, count, state) => {
+      if (count === 1) return apiResponse({ localized: { key: "invalidSettings" } }, 400);
+      state.settings = settings;
+      return { settings };
+    },
+  });
+  await openApp(page);
+  await unlockSettings(page);
+  const timeout = page.getByLabel("Terug naar start na (seconden)");
+  await timeout.fill("25");
+  await timeout.press("Tab");
+  await expect(page.getByRole("alert")).toContainText("Instellingen konden niet worden opgeslagen");
+  await page.getByRole("button", { name: "Taal" }).click();
+  await page.getByRole("menuitemradio", { name: "English" }).click();
+  await expect(page.getByRole("alert")).toContainText("Settings could not be saved");
+  await page.locator("footer summary").click();
+  await page.getByRole("alert").getByRole("button", { name: "Try again" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Enter the administrator PIN").fill("123456");
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect.poll(() => api.settings.inactivitySeconds).toBe(25);
+  expect(api.settings.language).toBe("en");
 });
 
 test("een verouderd rooster overschrijft geen nieuwer resultaat", async ({ page }) => {

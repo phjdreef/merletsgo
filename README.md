@@ -29,7 +29,37 @@ Herstart na een geslaagde installatie:
 sudo reboot
 ```
 
-Na het aanmelden opent Chromium de app schermvullend. De eerste keer koppel je Zermelo met een persoonlijke koppelcode of partnercode. De app is alleen op de Pi bereikbaar via `http://127.0.0.1:3210`. Sluit de kiosk met Alt+F4. Het kioskvenster wacht bij het opstarten maximaal twee minuten op de app.
+Na het aanmelden opent Chromium de app schermvullend. Stel **voordat leerlingen de app gebruiken** via Koppelen of Instellingen een beheerpincode van 6 tot 10 cijfers in en herhaal deze op het scherm. Er is geen standaardpincode. Koppel daarna Zermelo met een persoonlijke koppelcode of partnercode. De app is alleen op de Pi bereikbaar via `http://127.0.0.1:3210`. Het kioskvenster wacht bij het opstarten maximaal twee minuten op de app.
+
+Instellingen, koppelen en ontkoppelen vragen bij elke toegang om dezelfde beheerpincode. Onder Instellingen staat **Kiosk verlaten**; ook daarvoor wordt de pincode opnieuw gevraagd. De kiosk sluit dan en toont het bureaublad van de automatisch aangemelde Pi-gebruiker. Start de kiosk opnieuw via het bureaublad of herstart de Pi. Een geopend beheerscherm sluit na één minuut zonder activiteit. De taalkeuze blijft zonder pincode beschikbaar.
+
+De pincode wordt als gezouten scrypt-hash opgeslagen in `~/.merletsgo/admin-pin.json`, niet als leesbare pincode. Na vijf onjuiste pogingen volgt een wachttijd van één minuut; die beperking wordt bij een herstart van de app gereset. De pincode beschermt de beheerfuncties in de app, niet de Pi zelf: wie toegang heeft tot het bureaublad, een toetsenbord of de bestanden van de Pi-gebruiker kan de kiosk of beveiliging omzeilen. Beveilig daarom ook de fysieke toegang en het gebruikersaccount.
+
+### Bestaande Pi: kioskknop activeren
+
+De dagelijkse app-update vervangt het kioskscript op de Pi niet. **Na publicatie van deze versie** moet je bij een bestaande installatie eenmalig als dezelfde Pi-gebruiker het script bijwerken:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/phjdreef/merletsgo/main/scripts/kiosk.sh \
+  -o "$HOME/.local/bin/merletsgo-kiosk.new" &&
+sh -n "$HOME/.local/bin/merletsgo-kiosk.new" &&
+install -m 700 "$HOME/.local/bin/merletsgo-kiosk.new" "$HOME/.local/bin/merletsgo-kiosk" &&
+rm "$HOME/.local/bin/merletsgo-kiosk.new"
+```
+
+Herstart daarna de Pi. Het script gebruikt een afzonderlijk Chromium-profiel; stemmen worden daarin bij het eerste gebruik opnieuw gedownload. Koppeling, instellingen en pincode blijven behouden. Zolang het script niet is bijgewerkt of niet reageert, meldt de knop dat expliciet.
+
+### Pincode vergeten
+
+Voor de standaardinstallatie kan de beheerder op de Pi de app stoppen, alleen het pincodebestand verwijderen en de app weer starten:
+
+```sh
+sudo docker stop merletsgo &&
+rm -i "$HOME/.merletsgo/admin-pin.json" &&
+sudo docker start merletsgo
+```
+
+Stel onmiddellijk daarna, voordat leerlingen toegang hebben, een nieuwe pincode in. Koppeling en instellingen blijven bewaard.
 
 Op Raspberry Pi OS Trixie met de standaard Labwc-desktop wordt het scherm na 15 minuten zonder invoer in standby gezet. Aanraken of scannen zou het scherm weer moeten wekken; dit hangt af van het scherm en de aansluiting. Andere scherm- of energiebesparingsinstellingen kunnen de timing beïnvloeden. Op Bookworm wordt schermstandby niet door dit script ingesteld. Deze instelling staat los van de wachttijd waarmee de app een rooster wist.
 

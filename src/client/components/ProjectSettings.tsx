@@ -17,9 +17,12 @@ interface Props {
   onProjectChange: (value: string, selected: boolean) => void;
   onInactivityChange: (value: number) => void;
   onReminderChange: (value: number) => void;
+  open: boolean;
+  onToggle: () => void;
+  onExitKiosk: () => void;
 }
 
-export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange, onReminderChange }: Props) {
+export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange, onReminderChange, open, onToggle, onExitKiosk }: Props) {
   const [seconds, setSeconds] = useState(String(settings?.inactivitySeconds ?? 10));
   const [invalidSeconds, setInvalidSeconds] = useState(false);
   const [minutes, setMinutes] = useState(String(settings?.reminderMinutes ?? 5));
@@ -58,8 +61,8 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
     }
   }
   return (
-    <details className="relative">
-      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-bold text-[#6d5e59] hover:text-[#a54237]"><Settings2 size={14} /> {t(language, "settings")}</summary>
+    <details className="relative" open={open}>
+      <summary onClick={(event) => { event.preventDefault(); onToggle(); }} className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-bold text-[#6d5e59] hover:text-[#a54237]"><Settings2 size={14} /> {t(language, "settings")}</summary>
       <section className="fixed bottom-16 right-3 z-30 max-h-[70dvh] w-[min(90vw,360px)] overflow-y-auto rounded-xl border border-[#f0dfd7] bg-white p-4 text-sm text-[#213b49] shadow-lg sm:absolute sm:bottom-full sm:right-0 sm:mb-1" aria-labelledby="project-settings-title">
         <h2 id="project-settings-title" className="section-title">{t(language, "appTitle")}</h2>
         <div className="mt-3 grid gap-3">
@@ -75,6 +78,7 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
             <Button type="button" variant="outline" className="min-h-11 w-full" disabled={previewState === "loading"} onClick={() => void playPreview()}>{t(language, previewState === "loading" ? "speechPreviewLoading" : "speechPreview")}</Button>
             {previewState === "error" && <p className="mt-1 text-sm text-[#963d35]" role="alert">{t(language, "speechPreviewError")}</p>}
           </div>
+          <Button type="button" variant="outline" className="min-h-11 w-full" onClick={onExitKiosk}>{t(language, "exitKiosk")}</Button>
           {connected && settings && <>
           <div className="field-label">{t(language, "project")}
             <DropdownMenu modal={false}>

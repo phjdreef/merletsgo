@@ -5,10 +5,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import lockfile from "proper-lockfile";
 import { isRecord, isSettings } from "../shared/types.js";
+import type { Settings } from "../shared/types.js";
 import { LocalizedError, errorMessage, translate } from "../shared/i18n.js";
 import type { MessageKey } from "../shared/i18n.js";
 import { exchangeCode, getProjects, getSchedule } from "./zermelo.js";
 import { loadConnection, loadSettings, removeConnection, saveConnection, saveSettings, storageDir } from "./storage.js";
+import { authenticate, authorized, endSession, pinConfigured } from "./admin.js";
+import { exitKiosk } from "./kiosk.js";
 
 const clientDir = fileURLToPath(new URL("../client/", import.meta.url));
 const metadata: unknown = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
@@ -16,6 +19,13 @@ if (!isRecord(metadata) || typeof metadata.version !== "string") throw new Error
 const build = process.env.APP_BUILD || metadata.version;
 const port = Number(process.env.PORT || 3210);
 const origin = `http://127.0.0.1:${port}`;
+let settingsWrites: Promise<void> = Promise.resolve();
+
+function writeSettings<T>(action: () => Promise<T>): Promise<T> {
+  const result = settingsWrites.then(action);
+  settingsWrites = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function reply(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, {
@@ -83,11 +93,37 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const input = await body(req);
   if (path === "/api/build") return reply(res, 200, { build });
   if (path === "/api/settings") return reply(res, 200, { settings: await loadSettings() });
+  if (path === "/api/admin/status") return reply(res, 200, { configured: await pinConfigured() });
+  if (path === "/api/admin/auth") {
+    if (typeof input.setup !== "boolean") return replyError(res, 400, "invalidRequest");
+    return reply(res, 200, { token: await authenticate(input.pin, input.setup) });
+  }
+  if (path === "/api/admin/end") {
+    endSession(req.headers["x-admin-token"]);
+    return reply(res, 200, { ended: true });
+  }
+  if (path === "/api/settings/language") {
+    if ((input.language !== "nl" && input.language !== "en") || Object.keys(input).length !== 1) return replyError(res, 400, "invalidSettings");
+    const language = input.language;
+    const settings = await writeSettings(async () => {
+      const stored = await loadSettings();
+      const next: Settings = { ...(stored ?? { inactivitySeconds: 10, reminderMinutes: 5, project: "", selectedProject: "" }), language };
+      await saveSettings(next);
+      return next;
+    });
+    return reply(res, 200, { settings });
+  }
+  if (["/api/settings/save", "/api/connect", "/api/disconnect", "/api/kiosk/exit"].includes(path) &&
+      !authorized(req.headers["x-admin-token"])) return replyError(res, 401, "pinRequired");
+  if (path === "/api/kiosk/exit") {
+    await exitKiosk();
+    return reply(res, 200, { closed: true });
+  }
   if (path === "/api/settings/save") {
     if (!isSettings(input)) return replyError(res, 400, "invalidSettings");
     const { language, inactivitySeconds, reminderMinutes, project, selectedProject } = input;
     const settings = { language, inactivitySeconds, reminderMinutes, project, selectedProject };
-    await saveSettings(settings);
+    await writeSettings(() => saveSettings(settings));
     return reply(res, 200, { settings });
   }
   if (path === "/api/connect") {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockAppApi, openApp } from "./support.js";
+import { mockAppApi, openApp, unlockSettings } from "./support.js";
 
 async function requestFakeSchedule(page) {
   await openApp(page);
@@ -88,7 +88,7 @@ test("speelt willekeurige Nederlandse stemmen en altijd Amy voor Engels", async 
     await route.fulfill({ status: 200, body: url.endsWith(".json") ? JSON.stringify({ voice }) : "model" });
   });
   await openApp(page);
-  await page.getByText("Instellingen", { exact: true }).click();
+  await unlockSettings(page);
   for (const [random, voice] of [[0, "nl_NL-alex-medium"], [0.4, "nl_NL-ronnie-medium"], [0.9, "nl_NL-pim-medium"]]) {
     await page.evaluate((value) => { window.__voiceRandom = value; }, random);
     await page.getByRole("button", { name: "Luister naar een stem" }).click();
@@ -108,7 +108,7 @@ test("speelt willekeurige Nederlandse stemmen en altijd Amy voor Engels", async 
 test("meldt het als het stemvoorbeeld niet kan worden gedownload", async ({ page }) => {
   await mockAppApi(page);
   await openApp(page);
-  await page.getByText("Instellingen", { exact: true }).click();
+  await unlockSettings(page);
   await page.getByRole("button", { name: "Luister naar een stem" }).click();
   await expect(page.getByRole("alert")).toContainText("De stem kon niet worden afgespeeld");
   await expect(page.getByRole("button", { name: "Luister naar een stem" })).toBeEnabled();

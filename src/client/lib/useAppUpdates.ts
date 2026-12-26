@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { getBuild } from "./api.js";
 
-export function useAppUpdates(inactivitySeconds: number, reload: () => void) {
+export function useAppUpdates(inactivitySeconds: number, reload: () => void, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let checking = false;
     let lastActivity = Date.now();
@@ -30,5 +31,5 @@ export function useAppUpdates(inactivitySeconds: number, reload: () => void) {
       window.clearInterval(timer);
       for (const event of events) window.removeEventListener(event, activity, true);
     };
-  }, [inactivitySeconds, reload]);
+  }, [inactivitySeconds, reload, enabled]);
 }
