@@ -54,3 +54,13 @@
   .button-primary { @apply inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#ffc928] px-5 py-2 text-sm font-bold text-[#563c08] transition-colors hover:bg-[#f5b910] disabled:opacity-60; }
   .tag { @apply rounded-full px-2 py-1 text-[11px] font-bold; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes screensaver-drift {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    25% { transform: translate(7vw, -5vh) rotate(1.5deg); }
+    50% { transform: translate(-7vw, -3vh) rotate(-1.5deg); }
+    75% { transform: translate(5vw, 5vh) rotate(1deg); }
+  }
+  .screensaver-drift { animation: screensaver-drift 48s ease-in-out infinite; }
+}

@@ -4,6 +4,8 @@ import { translate as t } from "../../shared/i18n.js";
 import type { Language } from "../../shared/i18n.js";
 import type { Project, ScreenSchedule, Settings } from "../../shared/types.js";
 import { ScreenSettings } from "./ScreenSettings.js";
+import { openKeyboardOnPointer } from "./OnScreenKeyboard.js";
+import type { KeyboardRequest } from "./OnScreenKeyboard.js";
 import { Input } from "./ui/input.js";
 import { Button } from "./ui/button.js";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "./ui/dropdown-menu.js";
@@ -19,12 +21,13 @@ interface Props {
   onInactivityChange: (value: number) => void;
   onReminderChange: (value: number) => void;
   onScreenScheduleChange: (value: ScreenSchedule) => void;
+  onOpenKeyboard: (request: KeyboardRequest) => void;
   open: boolean;
   onToggle: () => void;
   onExitKiosk: () => void;
 }
 
-export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange, onReminderChange, onScreenScheduleChange, open, onToggle, onExitKiosk }: Props) {
+export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange, onReminderChange, onScreenScheduleChange, onOpenKeyboard, open, onToggle, onExitKiosk }: Props) {
   const [seconds, setSeconds] = useState(String(settings?.inactivitySeconds ?? 10));
   const [invalidSeconds, setInvalidSeconds] = useState(false);
   const [minutes, setMinutes] = useState(String(settings?.reminderMinutes ?? 5));
@@ -32,18 +35,18 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
   const [previewState, setPreviewState] = useState<"idle" | "loading" | "error">("idle");
   useEffect(() => { if (settings) setSeconds(String(settings.inactivitySeconds)); }, [settings?.inactivitySeconds]);
   useEffect(() => { if (settings) setMinutes(String(settings.reminderMinutes)); }, [settings?.reminderMinutes]);
-  function saveSeconds() {
-    const value = Number(seconds);
-    if (!seconds.trim() || !Number.isInteger(value) || value < 5 || value > 300) {
+  function saveSeconds(input = seconds) {
+    const value = Number(input);
+    if (!input.trim() || !Number.isInteger(value) || value < 5 || value > 300) {
       setInvalidSeconds(true);
       return;
     }
     setInvalidSeconds(false);
     if (value !== settings?.inactivitySeconds) onInactivityChange(value);
   }
-  function saveMinutes() {
-    const value = Number(minutes);
-    if (!minutes.trim() || !Number.isInteger(value) || value < 1 || value > 60) {
+  function saveMinutes(input = minutes) {
+    const value = Number(input);
+    if (!input.trim() || !Number.isInteger(value) || value < 1 || value > 60) {
       setInvalidMinutes(true);
       return;
     }
@@ -69,14 +72,14 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
         <h2 id="project-settings-title" className="section-title">{t(language, "appTitle")}</h2>
         <div className="mt-3 grid gap-3">
           <label className="field-label">{t(language, "inactivitySeconds")}
-            <Input type="number" min={5} max={300} step={1} className="h-11 rounded-lg bg-white py-2 text-sm" value={seconds} disabled={!settings} aria-invalid={invalidSeconds} onChange={(event) => { setSeconds(event.target.value); setInvalidSeconds(false); }} onBlur={saveSeconds} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+            <Input type="number" min={5} max={300} step={1} className="h-11 rounded-lg bg-white py-2 text-sm" value={seconds} disabled={!settings} aria-invalid={invalidSeconds} onChange={(event) => { setSeconds(event.target.value); setInvalidSeconds(false); }} onBlur={() => saveSeconds()} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} onPointerDown={(event) => openKeyboardOnPointer(event, { label: t(language, "inactivitySeconds"), value: seconds, mode: "number", maxLength: 3, onConfirm: (value) => { setSeconds(value); saveSeconds(value); } }, onOpenKeyboard)} />
           </label>
           {invalidSeconds && <p className="text-sm text-[#963d35]" role="alert">{t(language, "invalidInactivity")}</p>}
           <label className="field-label">{t(language, "reminderMinutes")}
-            <Input type="number" min={1} max={60} step={1} className="h-11 rounded-lg bg-white py-2 text-sm" value={minutes} disabled={!settings} aria-invalid={invalidMinutes} onChange={(event) => { setMinutes(event.target.value); setInvalidMinutes(false); }} onBlur={saveMinutes} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+            <Input type="number" min={1} max={60} step={1} className="h-11 rounded-lg bg-white py-2 text-sm" value={minutes} disabled={!settings} aria-invalid={invalidMinutes} onChange={(event) => { setMinutes(event.target.value); setInvalidMinutes(false); }} onBlur={() => saveMinutes()} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} onPointerDown={(event) => openKeyboardOnPointer(event, { label: t(language, "reminderMinutes"), value: minutes, mode: "number", maxLength: 2, onConfirm: (value) => { setMinutes(value); saveMinutes(value); } }, onOpenKeyboard)} />
           </label>
           {invalidMinutes && <p className="text-sm text-[#963d35]" role="alert">{t(language, "invalidReminderMinutes")}</p>}
-          {settings && <ScreenSettings language={language} schedule={settings.screenSchedule} open={open} onChange={onScreenScheduleChange} />}
+          {settings && <ScreenSettings language={language} schedule={settings.screenSchedule} open={open} onChange={onScreenScheduleChange} onOpenKeyboard={onOpenKeyboard} />}
           <div>
             <Button type="button" variant="outline" className="min-h-11 w-full" disabled={previewState === "loading"} onClick={() => void playPreview()}>{t(language, previewState === "loading" ? "speechPreviewLoading" : "speechPreview")}</Button>
             {previewState === "error" && <p className="mt-1 text-sm text-[#963d35]" role="alert">{t(language, "speechPreviewError")}</p>}
@@ -98,7 +101,7 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          <label className="field-label">{t(language, "projectId")}<Input className="h-11 rounded-lg bg-white py-2 text-sm" value={settings.project} onChange={(event) => onProjectChange(event.target.value, false)} inputMode="numeric" pattern="[0-9]*" maxLength={64} placeholder={t(language, "projectPlaceholder")} /></label>
+          <label className="field-label">{t(language, "projectId")}<Input className="h-11 rounded-lg bg-white py-2 text-sm" value={settings.project} onChange={(event) => onProjectChange(event.target.value, false)} inputMode="numeric" pattern="[0-9]*" maxLength={64} placeholder={t(language, "projectPlaceholder")} onPointerDown={(event) => openKeyboardOnPointer(event, { label: t(language, "projectId"), value: settings.project, mode: "number", maxLength: 64, onConfirm: (value) => onProjectChange(value, false) }, onOpenKeyboard)} /></label>
           </>}
         </div>
         {projectMessage && <p className="mt-3 text-sm leading-5 text-[#758087]" role="status">{projectMessage}</p>}

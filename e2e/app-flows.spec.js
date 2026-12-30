@@ -7,6 +7,115 @@ const oldAppointment = {
   locations: ["A101"],
 };
 
+test.describe("aanraakscherm", () => {
+  test.use({ hasTouch: true });
+
+  test("opent toetsenbord met aanraking en neemt de ingevoerde waarde over", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 480 });
+    const api = await mockAppApi(page);
+    await openApp(page);
+    await unlockSettings(page);
+    await page.getByLabel("Terug naar start na (seconden)").tap();
+    const keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+    await expect(keyboard).toBeVisible();
+    expect(await keyboard.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
+    await keyboard.getByRole("button", { name: "3", exact: true }).tap();
+    await keyboard.getByRole("button", { name: "0", exact: true }).tap();
+    await keyboard.getByRole("button", { name: "Gereed" }).tap();
+    await expect.poll(() => api.settings.inactivitySeconds).toBe(30);
+  });
+});
+
+test("schermtoetsenbord werkt voor getallen en tijden in instellingen", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  const api = await mockAppApi(page);
+  await openApp(page);
+  await page.getByLabel("Leerlingcode").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await unlockSettings(page);
+  await page.getByLabel("Terug naar start na (seconden)").click();
+  let keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+  await expect(keyboard).toBeVisible();
+  await keyboard.getByRole("button", { name: "2", exact: true }).click();
+  await keyboard.getByRole("button", { name: "5", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Teken verwijderen" }).click();
+  await keyboard.getByRole("button", { name: "9", exact: true }).click();
+  await expect(keyboard.getByLabel("Invoer")).toHaveValue("29");
+  await keyboard.getByRole("button", { name: "Gereed" }).click();
+  await expect.poll(() => api.settings.inactivitySeconds).toBe(29);
+  await page.getByLabel("Project-ID").click();
+  keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+  await keyboard.getByLabel("Invoer").fill("321");
+  await keyboard.getByRole("button", { name: "Gereed" }).click();
+  await expect.poll(() => api.settings.project).toBe("321");
+  await page.getByLabel("Spraakmelding vóór de les (minuten)").click();
+  keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+  await keyboard.getByRole("button", { name: "5", exact: true }).click();
+  await keyboard.getByRole("button", { name: "9", exact: true }).click();
+  await expect(keyboard.getByLabel("Invoer")).toHaveValue("59");
+  await keyboard.getByLabel("Invoer").evaluate((input) => input.setSelectionRange(0, 0));
+  await keyboard.getByRole("button", { name: "7", exact: true }).click();
+  await expect(keyboard.getByLabel("Invoer")).toHaveValue("59");
+  await keyboard.getByRole("button", { name: "Gereed" }).click();
+  await expect.poll(() => api.settings.reminderMinutes).toBe(59);
+  await page.getByLabel("Spraakmelding vóór de les (minuten)").click();
+  keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+  await keyboard.getByRole("button", { name: "9", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Annuleren" }).click();
+  await expect(page.getByLabel("Spraakmelding vóór de les (minuten)")).toHaveValue("59");
+  await page.getByLabel("Gebruik schooltijden voor het scherm").check();
+  await page.getByLabel("Dinsdag Begintijd").click();
+  keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+  await keyboard.getByLabel("Invoer").fill("2460");
+  await keyboard.getByRole("button", { name: "Gereed" }).click();
+  await expect(keyboard.getByRole("alert")).toContainText("geldige tijd");
+  await keyboard.getByRole("button", { name: "Wissen" }).click();
+  for (const digit of "0830") await keyboard.getByRole("button", { name: digit, exact: true }).click();
+  await keyboard.getByRole("button", { name: "Gereed" }).click();
+  await expect(page.getByLabel("Dinsdag Begintijd")).toHaveValue("08:30");
+  await page.getByRole("button", { name: "Schermtijden opslaan" }).click();
+  await expect.poll(() => api.settings.screenSchedule?.days[1]?.start).toBe("08:30");
+});
+
+test("schermtoetsenbord ondersteunt letters en geheime koppelcodes", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  const api = await mockAppApi(page, { status: { connected: false } });
+  await openApp(page);
+  await page.getByRole("button", { name: "Koppelen", exact: true }).click();
+  const pin = page.getByRole("dialog");
+  await pin.getByLabel("Voer de beheerpincode in").fill("123456");
+  await pin.getByRole("button", { name: "Doorgaan" }).click();
+  await page.getByLabel("Portalnaam").click();
+  let keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+  for (const key of "school") await keyboard.getByRole("button", { name: key, exact: true }).click();
+  await keyboard.getByRole("button", { name: "Gereed" }).click();
+  await expect(page.getByLabel("Portalnaam")).toHaveValue("school");
+  await page.getByLabel("Koppel- of autorisatiecode").click();
+  keyboard = page.getByRole("dialog", { name: /Schermtoetsenbord/ });
+  await expect(keyboard.getByLabel("Invoer")).toHaveAttribute("type", "password");
+  await keyboard.getByRole("button", { name: "Hoofdletters" }).click();
+  await keyboard.getByRole("button", { name: "A", exact: true }).click();
+  await keyboard.getByRole("button", { name: "Hoofdletters" }).click();
+  for (const key of ["b", "-", "1", "2"]) await keyboard.getByRole("button", { name: key, exact: true }).click();
+  await keyboard.getByRole("button", { name: "Gereed" }).click();
+  await expect(page.getByLabel("Koppel- of autorisatiecode")).toHaveValue("Ab-12");
+  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
+  await expect.poll(() => api.requests.connections.length).toBe(1);
+  expect(api.requests.connections[0]).toEqual({ portal: "school", code: "Ab-12" });
+});
+
+test("schermtoetsenbord sluit als de beheersessie verloopt", async ({ page }) => {
+  await page.clock.install();
+  await mockAppApi(page);
+  await openApp(page);
+  await unlockSettings(page);
+  await page.getByLabel("Project-ID").click();
+  await expect(page.getByRole("dialog", { name: /Schermtoetsenbord/ })).toBeVisible();
+  await page.clock.runFor(60_001);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("footer details")).not.toHaveAttribute("open");
+});
+
 test("slaat schooltijden per dag op en waarschuwt als het Pi-schermscript ontbreekt", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 480 });
   const api = await mockAppApi(page, { screenAvailable: false });
@@ -55,6 +164,57 @@ test("toont de screensaver tijdens schooltijd en verwerkt een scan bij het ontwa
   await waitForSchedules(api, 1);
   expect(api.requests.schedules[0].student).toBe("1234567890");
   await expect(page.getByText("Raak het scherm aan of scan je pas")).toHaveCount(0);
+});
+
+test("beweegt de screensaver zonder tekst buiten het scherm te plaatsen", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install({ time: new Date("2026-12-14T08:00:00Z") });
+  const days = Array.from({ length: 7 }, () => ({ enabled: true, start: "07:30", end: "15:00" }));
+  await mockAppApi(page, { settings: { screenSchedule: { enabled: true, days } } });
+  await openApp(page);
+  await expect(page.getByLabel("Leerlingcode")).toBeVisible();
+  await page.clock.runFor(60_100);
+  const content = page.getByText("Raak het scherm aan of scan je pas").locator("..");
+  await expect(content).toBeVisible();
+  for (const viewport of [{ width: 800, height: 480 }, { width: 480, height: 320 }, { width: 320, height: 480 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    const positions = await content.evaluate((element) => {
+      const animation = element.getAnimations().find((item) => item.animationName === "screensaver-drift");
+      if (!animation) return null;
+      animation.pause();
+      return [0, 12_000, 24_000, 36_000].map((time) => {
+        animation.currentTime = time;
+        const content = element.getBoundingClientRect();
+        const clock = element.querySelector("p").getBoundingClientRect();
+        return { left: content.left, right: content.right, top: content.top, bottom: content.bottom, clockX: clock.x, clockY: clock.y };
+      });
+    });
+    expect(positions).not.toBeNull();
+    expect(new Set(positions.map((position) => Math.round(position.clockX))).size).toBeGreaterThan(1);
+    expect(new Set(positions.map((position) => Math.round(position.clockY))).size).toBeGreaterThan(1);
+    for (const position of positions) {
+      expect(position.left).toBeGreaterThanOrEqual(0);
+      expect(position.right).toBeLessThanOrEqual(viewport.width);
+      expect(position.top).toBeGreaterThanOrEqual(0);
+      expect(position.bottom).toBeLessThanOrEqual(viewport.height);
+    }
+  }
+  const icon = content.locator("svg");
+  const rotation = await icon.evaluate((element) => {
+    const animation = element.getAnimations().find((item) => item.animationName === "spin");
+    if (!animation) return null;
+    animation.pause();
+    return [0, 3_000].map((time) => {
+      animation.currentTime = time;
+      return getComputedStyle(element).transform;
+    });
+  });
+  expect(rotation).not.toBeNull();
+  expect(rotation[0]).not.toBe(rotation[1]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(content).toHaveCSS("animation-name", "none");
+  await expect(icon).toHaveCSS("animation-name", "none");
 });
 
 test("verbergt de screensaver zodra de schooltijd eindigt", async ({ page }) => {

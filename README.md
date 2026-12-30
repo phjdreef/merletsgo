@@ -33,6 +33,8 @@ Na het aanmelden opent Chromium de app schermvullend. Stel **voordat leerlingen 
 
 Instellingen, koppelen en ontkoppelen vragen bij elke toegang om dezelfde beheerpincode. Onder Instellingen staat **Kiosk verlaten**; ook daarvoor wordt de pincode opnieuw gevraagd. De kiosk sluit dan en toont het bureaublad van de automatisch aangemelde Pi-gebruiker. Start de kiosk opnieuw via het bureaublad of herstart de Pi. Een geopend beheerscherm sluit na één minuut zonder activiteit. De taalkeuze blijft zonder pincode beschikbaar.
 
+Raak bij Instellingen of Koppelen een invoerveld aan om het schermtoetsenbord te openen. Bevestig de invoer met **Gereed** of kies **Annuleren**. Voor tijden voer je vier cijfers in, bijvoorbeeld `0830` voor 08:30. Een aangesloten toetsenbord werkt ook.
+
 De pincode wordt als gezouten scrypt-hash opgeslagen in `~/.merletsgo/admin-pin.json`, niet als leesbare pincode. Na vijf onjuiste pogingen volgt een wachttijd van één minuut; die beperking wordt bij een herstart van de app gereset. De pincode beschermt de beheerfuncties in de app, niet de Pi zelf: wie toegang heeft tot het bureaublad, een toetsenbord of de bestanden van de Pi-gebruiker kan de kiosk of beveiliging omzeilen. Beveilig daarom ook de fysieke toegang en het gebruikersaccount.
 
 ### Bestaande Pi: kioskknop activeren
@@ -63,7 +65,7 @@ Stel onmiddellijk daarna, voordat leerlingen toegang hebben, een nieuwe pincode 
 
 ### Schermtijden en screensaver
 
-Op Raspberry Pi OS Trixie met de standaard Labwc-desktop gaat het scherm standaard na 15 minuten zonder invoer in standby. Onder **Instellingen → Scherm en screensaver** kun je schooltijden inschakelen en voor iedere dag een begin- en eindtijd kiezen. De eindtijd moet op dezelfde dag na de begintijd liggen. Tijdens schooltijden blijft het scherm aan en verschijnt na één minuut zonder invoer een animatie met klok. Daarbuiten gaat het scherm na één minuut zonder invoer in standby; als het al langer inactief is, gebeurt dit bij het einde van de schooltijd. Wijzigingen gelden binnen enkele seconden. Uitschakelen van de schooltijden herstelt de standaard van 15 minuten.
+Op Raspberry Pi OS Trixie met de standaard Labwc-desktop gaat het scherm standaard na 15 minuten zonder invoer in standby. Onder **Instellingen → Scherm en screensaver** kun je schooltijden inschakelen en voor iedere dag een begin- en eindtijd kiezen. De eindtijd moet op dezelfde dag na de begintijd liggen. Tijdens schooltijden blijft het scherm aan en verschijnt na één minuut zonder invoer een animatie met klok. De klok en tekst bewegen rustig over het scherm; bij een voorkeur voor minder beweging blijft het beeld stil. Daarbuiten gaat het scherm na één minuut zonder invoer in standby; als het al langer inactief is, gebeurt dit bij het einde van de schooltijd. Wijzigingen gelden binnen enkele seconden. Uitschakelen van de schooltijden herstelt de standaard van 15 minuten.
 
 De Pi blijft aan. Aanraken of scannen zou het scherm weer moeten wekken; afhankelijk van het scherm en de aansluiting kan het ontwaken langer duren of kan een tweede scan nodig zijn. Andere scherm- of energiebesparingsinstellingen kunnen dit beïnvloeden. Op Bookworm wordt schermstandby niet door dit script ingesteld. De schermtijden staan los van de wachttijd waarmee de app een rooster wist. Als de app tijdelijk niet bereikbaar is, gebruikt het schermscript de standaard van 15 minuten.
 

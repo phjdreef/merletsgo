@@ -9,6 +9,8 @@ import { AppointmentList } from "./components/AppointmentList.js";
 import { AppFooter } from "./components/AppFooter.js";
 import { PinDialog } from "./components/PinDialog.js";
 import { ScreenSaver } from "./components/ScreenSaver.js";
+import { OnScreenKeyboard } from "./components/OnScreenKeyboard.js";
+import type { KeyboardRequest } from "./components/OnScreenKeyboard.js";
 import type { AppStatus } from "./components/AppFooter.js";
 import { Button } from "./components/ui/button.js";
 import { useSettings } from "./lib/useSettings.js";
@@ -52,6 +54,7 @@ export default function App() {
   const [adminAction, setAdminAction] = useState<"settings" | "connect" | "disconnect" | "kiosk" | null>(null);
   const [pinPrompt, setPinPrompt] = useState<{ action: "settings" | "connect" | "disconnect" | "kiosk"; configured: boolean; retrySave: boolean } | null>(null);
   const [checkingPin, setCheckingPin] = useState(false);
+  const [keyboard, setKeyboard] = useState<KeyboardRequest | null>(null);
   useAppUpdates(settings?.inactivitySeconds ?? 10, reloadApp, !adminAction && !pinPrompt && !checkingPin);
 
   const closeAdmin = useCallback(() => {
@@ -59,6 +62,7 @@ export default function App() {
     if (active instanceof HTMLElement && active.closest("footer details")) active.blur();
     setAdminAction(null);
     setPinPrompt(null);
+    setKeyboard(null);
     endAdmin();
   }, [endAdmin]);
 
@@ -302,15 +306,16 @@ export default function App() {
         {saveError && <div role="alert" className="mb-3 rounded-xl border border-[#f1c4ba] bg-[#fff0eb] p-3 text-sm text-[#963d35]">{t(language, "settingsSaveFailed", { error: saveError })} <Button variant="outline" onClick={() => saveErrorNeedsAdmin && !api.getAdminToken() ? void requestAdmin("settings", true) : retrySave()}>{t(language, "retry")}</Button></div>}
         {error && <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-[#f1c4ba] bg-[#fff0eb] p-3 text-sm leading-5 text-[#963d35]"><AlertCircle className="mt-0.5 shrink-0" size={18} /><span>{t(language, error.key, error.params)}</span></div>}
         {!settings || status.state === "loading" ? <div className="card p-4 text-[#64767f]" role="status">{t(language, "checkingConnection")}</div> : status.state === "disconnected" ?
-          adminAction === "connect" ? <ConnectionForm language={language} busy={busy} onConnect={connect} /> :
+          adminAction === "connect" ? <ConnectionForm language={language} busy={busy} onConnect={connect} onOpenKeyboard={setKeyboard} /> :
           <div className="card mx-auto max-w-2xl p-4 sm:p-5"><Button type="button" disabled={checkingPin} onClick={() => void requestAdmin("connect")}>{t(language, "openConnect")}</Button></div> :
           <>
             <ScheduleForm language={language} busy={busy || loadingSchedule} canAutoFetch={!busy} collapsed={searchCollapsed} resetVersion={resetVersion} project={project} onSubmit={loadSchedule} onInputChange={invalidateSchedule} />
             {(loadingSchedule || appointments !== null) && <AppointmentList language={language} appointments={appointments} loading={loadingSchedule} week={scheduleWeek} reminderMinutes={settings.reminderMinutes} />}
           </>}
       </main>
-      <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule || checkingPin} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onReminderChange={(value) => updateSettings({ reminderMinutes: value })} onScreenScheduleChange={(value) => updateSettings({ screenSchedule: value })} onDisconnect={() => void requestAdmin("disconnect")} settingsOpen={adminAction === "settings"} onSettingsToggle={() => adminAction === "settings" ? closeAdmin() : void requestAdmin("settings")} onExitKiosk={() => void requestAdmin("kiosk")} />
+      <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule || checkingPin} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onReminderChange={(value) => updateSettings({ reminderMinutes: value })} onScreenScheduleChange={(value) => updateSettings({ screenSchedule: value })} onOpenKeyboard={setKeyboard} onDisconnect={() => void requestAdmin("disconnect")} settingsOpen={adminAction === "settings"} onSettingsToggle={() => adminAction === "settings" ? closeAdmin() : void requestAdmin("settings")} onExitKiosk={() => void requestAdmin("kiosk")} />
       {pinPrompt && <PinDialog key={`${pinPrompt.action}-${String(pinPrompt.configured)}`} language={language} configured={pinPrompt.configured} onCancel={closeAdmin} onSuccess={adminAuthenticated} />}
+      {keyboard && <OnScreenKeyboard language={language} request={keyboard} onClose={() => setKeyboard(null)} />}
       {screenSaver && <ScreenSaver language={language} />}
     </div>
   );

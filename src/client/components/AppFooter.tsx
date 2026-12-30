@@ -3,6 +3,7 @@ import { translate as t } from "../../shared/i18n.js";
 import type { Language } from "../../shared/i18n.js";
 import type { Project, ScreenSchedule, Settings } from "../../shared/types.js";
 import { ProjectSettings } from "./ProjectSettings.js";
+import type { KeyboardRequest } from "./OnScreenKeyboard.js";
 import { Button } from "./ui/button.js";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "./ui/dropdown-menu.js";
 
@@ -21,13 +22,14 @@ interface Props {
   onInactivityChange: (value: number) => void;
   onReminderChange: (value: number) => void;
   onScreenScheduleChange: (value: ScreenSchedule) => void;
+  onOpenKeyboard: (request: KeyboardRequest) => void;
   onDisconnect: () => void;
   settingsOpen: boolean;
   onSettingsToggle: () => void;
   onExitKiosk: () => void;
 }
 
-export function AppFooter({ language, status, settings, projects, projectMessage, busy, resetVersion, onLanguageChange, onProjectChange, onInactivityChange, onReminderChange, onScreenScheduleChange, onDisconnect, settingsOpen, onSettingsToggle, onExitKiosk }: Props) {
+export function AppFooter({ language, status, settings, projects, projectMessage, busy, resetVersion, onLanguageChange, onProjectChange, onInactivityChange, onReminderChange, onScreenScheduleChange, onOpenKeyboard, onDisconnect, settingsOpen, onSettingsToggle, onExitKiosk }: Props) {
   return (
     <footer className="mx-auto flex w-full max-w-6xl shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 pb-2 text-xs sm:px-5">
       <p className="flex items-center gap-2 font-medium text-[#748187]"><LockKeyhole size={14} /> {t(language, "privacy")}</p>
@@ -49,7 +51,7 @@ export function AppFooter({ language, status, settings, projects, projectMessage
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <ProjectSettings key={settings ? `loaded-${resetVersion}` : "loading"} language={language} projects={projects} projectMessage={projectMessage} settings={settings} connected={status.state === "connected"} onProjectChange={onProjectChange} onInactivityChange={onInactivityChange} onReminderChange={onReminderChange} onScreenScheduleChange={onScreenScheduleChange} open={settingsOpen} onToggle={onSettingsToggle} onExitKiosk={onExitKiosk} />
+        <ProjectSettings key={settings ? `loaded-${resetVersion}` : "loading"} language={language} projects={projects} projectMessage={projectMessage} settings={settings} connected={status.state === "connected"} onProjectChange={onProjectChange} onInactivityChange={onInactivityChange} onReminderChange={onReminderChange} onScreenScheduleChange={onScreenScheduleChange} onOpenKeyboard={onOpenKeyboard} open={settingsOpen} onToggle={onSettingsToggle} onExitKiosk={onExitKiosk} />
         {status.state === "connected" && <Button variant="ghost" className="h-11 px-1 text-xs font-bold text-[#6d5e59] hover:text-[#a54237]" onClick={onDisconnect} disabled={busy}><LogOut size={15} /> {t(language, "disconnect")}</Button>}
       </div>
     </footer>

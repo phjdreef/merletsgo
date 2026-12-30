@@ -6,6 +6,8 @@ import { translate as t } from "../../shared/i18n.js";
 import type { Language } from "../../shared/i18n.js";
 import { getScreenStatus } from "../lib/api.js";
 import { Button } from "./ui/button.js";
+import { openKeyboardOnPointer } from "./OnScreenKeyboard.js";
+import type { KeyboardRequest } from "./OnScreenKeyboard.js";
 
 const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 
@@ -14,9 +16,10 @@ interface Props {
   schedule: ScreenSchedule | undefined;
   open: boolean;
   onChange: (value: ScreenSchedule) => void;
+  onOpenKeyboard: (request: KeyboardRequest) => void;
 }
 
-export function ScreenSettings({ language, schedule, open, onChange }: Props) {
+export function ScreenSettings({ language, schedule, open, onChange, onOpenKeyboard }: Props) {
   const [draft, setDraft] = useState(() => schedule ?? defaultScreenSchedule());
   const [invalid, setInvalid] = useState(false);
   const [status, setStatus] = useState<"checking" | "available" | "unavailable" | "error">("checking");
@@ -77,8 +80,8 @@ export function ScreenSettings({ language, schedule, open, onChange }: Props) {
                 <input type="checkbox" className="h-5 w-5 shrink-0" checked={values.enabled} onChange={(event) => updateDay(index, { enabled: event.target.checked })} />
                 {t(language, day)}
               </label>
-              <input type="time" aria-label={`${t(language, day)} ${t(language, "screenStart")}`} className="h-11 min-w-0 rounded border border-[#dfd4cc] p-1" value={values.start} disabled={!values.enabled} onChange={(event) => updateDay(index, { start: event.target.value })} />
-              <input type="time" aria-label={`${t(language, day)} ${t(language, "screenEnd")}`} className="h-11 min-w-0 rounded border border-[#dfd4cc] p-1" value={values.end} disabled={!values.enabled} onChange={(event) => updateDay(index, { end: event.target.value })} />
+              <input type="time" aria-label={`${t(language, day)} ${t(language, "screenStart")}`} className="h-11 min-w-0 rounded border border-[#dfd4cc] p-1" value={values.start} disabled={!values.enabled} onChange={(event) => updateDay(index, { start: event.target.value })} onClick={(event) => event.preventDefault()} onPointerDown={(event) => openKeyboardOnPointer(event, { label: `${t(language, day)} ${t(language, "screenStart")}`, value: values.start, mode: "time", onConfirm: (value) => updateDay(index, { start: value }) }, onOpenKeyboard)} />
+              <input type="time" aria-label={`${t(language, day)} ${t(language, "screenEnd")}`} className="h-11 min-w-0 rounded border border-[#dfd4cc] p-1" value={values.end} disabled={!values.enabled} onChange={(event) => updateDay(index, { end: event.target.value })} onClick={(event) => event.preventDefault()} onPointerDown={(event) => openKeyboardOnPointer(event, { label: `${t(language, day)} ${t(language, "screenEnd")}`, value: values.end, mode: "time", onConfirm: (value) => updateDay(index, { end: value }) }, onOpenKeyboard)} />
             </div>
           );
         })}

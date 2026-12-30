@@ -17,7 +17,7 @@ export async function mockAppApi(page, options = {}) {
       selectedProject: "",
       ...options.settings,
     },
-    requests: { projects: [], saves: [], schedules: [], auth: [] },
+    requests: { projects: [], saves: [], schedules: [], auth: [], connections: [] },
     pinConfigured: options.pinConfigured ?? true,
   };
 
@@ -76,6 +76,9 @@ export async function mockAppApi(page, options = {}) {
       }
     } else if (path === "/api/status") {
       result = options.status ?? { connected: true, portal: "voorbeeld" };
+    } else if (path === "/api/connect") {
+      state.requests.connections.push(input);
+      result = options.onConnect ? await options.onConnect(input, state) : { portal: input.portal };
     } else if (path === "/api/projects") {
       state.requests.projects.push(input);
       result = options.onProjects
