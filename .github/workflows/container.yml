@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 concurrency:
@@ -183,3 +183,7 @@ jobs:
           docker tag ghcr.io/phjdreef/merletsgo:latest ghcr.io/phjdreef/merletsgo:sha-${{ github.sha }}
           docker push ghcr.io/phjdreef/merletsgo:sha-${{ github.sha }}
           docker push ghcr.io/phjdreef/merletsgo:latest
+      - name: Publiceer de GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/publish-release.js

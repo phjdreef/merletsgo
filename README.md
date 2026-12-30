@@ -140,7 +140,7 @@ Per gebruikersaccount kan maar één instantie tegelijk draaien, ook bij gebruik
 
 Na een bronwijziging start je de app opnieuw met `npm start`; dit bouwt frontend en server opnieuw. Met `npm run build` controleer en bouw je de app zonder deze te starten. Met `npm run typecheck` controleer je alleen de types.
 
-Een release maak je vanaf een schone `main`-branch met `npm run version:patch`, `npm run version:minor` of `npm run version:major`. Het commando verhoogt de versie, maakt een commit en tag, bouwt lokaal en pusht beide naar `origin`. GitHub Actions test en bouwt daarna de Docker-image. Als de lokale build of push mislukt, blijven de releasecommit en tag lokaal staan; herstel de fout en push die na een geslaagde build alsnog.
+Een release maak je vanaf een schone `main`-branch met `npm run version:patch`, `npm run version:minor` of `npm run version:major`. Het commando verhoogt de versie, maakt een commit en tag, bouwt lokaal en pusht beide naar `origin`. GitHub Actions test en publiceert daarna de Docker-image en maakt bij de bijbehorende tag een GitHub Release met automatisch gegenereerde wijzigingsnotities. Als de lokale build of push mislukt, blijven de releasecommit en tag lokaal staan; herstel de fout en push die na een geslaagde build alsnog. Als de workflow mislukt, herstel de fout en voer hem opnieuw uit.
 
 ## Koppelen
 
