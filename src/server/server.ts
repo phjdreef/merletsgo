@@ -1,11 +1,12 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
 import lockfile from "proper-lockfile";
 import { isRecord, isSettings } from "../shared/types.js";
+import { screenMode } from "../shared/screen.js";
 import type { Settings } from "../shared/types.js";
 import { LocalizedError, errorMessage, translate } from "../shared/i18n.js";
 import type { MessageKey } from "../shared/i18n.js";
@@ -87,6 +88,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.headers.host !== `127.0.0.1:${port}`) return replyError(res, 403, "invalidHost");
   const path = new URL(req.url || "/", origin).pathname;
   if (req.method === "GET" && await serveFile(res, path)) return;
+  if (req.method === "GET" && path === "/screen-mode") {
+    const settings = await loadSettings();
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(screenMode(settings?.screenSchedule));
+    return;
+  }
   if (req.method !== "POST" || !path.startsWith("/api/")) return replyError(res, 404, "notFound");
   if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") {
     return replyError(res, 403, "forbidden");
@@ -95,6 +102,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/build") return reply(res, 200, { build });
   if (path === "/api/speech/capacity") return reply(res, 200, { maxVoices: totalmem() >= 1.5 * 1024 ** 3 ? 4 : 1 });
   if (path === "/api/settings") return reply(res, 200, { settings: await loadSettings() });
+  if (path === "/api/screen/status") {
+    let available = false;
+    try {
+      const marker = await stat(join(storageDir, "screen.ready"));
+      const age = Date.now() - marker.mtimeMs;
+      available = marker.isFile() && age >= 0 && age < 30_000;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    return reply(res, 200, { available });
+  }
   if (path === "/api/admin/status") return reply(res, 200, { configured: await pinConfigured() });
   if (path === "/api/admin/auth") {
     if (typeof input.setup !== "boolean") return replyError(res, 400, "invalidRequest");
@@ -123,8 +141,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (path === "/api/settings/save") {
     if (!isSettings(input)) return replyError(res, 400, "invalidSettings");
-    const { language, inactivitySeconds, reminderMinutes, project, selectedProject } = input;
-    const settings = { language, inactivitySeconds, reminderMinutes, project, selectedProject };
+    const { language, inactivitySeconds, reminderMinutes, project, selectedProject, screenSchedule } = input;
+    const settings = { language, inactivitySeconds, reminderMinutes, project, selectedProject, ...(screenSchedule && { screenSchedule }) };
     await writeSettings(() => saveSettings(settings));
     return reply(res, 200, { settings });
   }

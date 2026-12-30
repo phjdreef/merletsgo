@@ -61,7 +61,23 @@ sudo docker start merletsgo
 
 Stel onmiddellijk daarna, voordat leerlingen toegang hebben, een nieuwe pincode in. Koppeling en instellingen blijven bewaard.
 
-Op Raspberry Pi OS Trixie met de standaard Labwc-desktop wordt het scherm na 15 minuten zonder invoer in standby gezet. Aanraken of scannen zou het scherm weer moeten wekken; dit hangt af van het scherm en de aansluiting. Andere scherm- of energiebesparingsinstellingen kunnen de timing beïnvloeden. Op Bookworm wordt schermstandby niet door dit script ingesteld. Deze instelling staat los van de wachttijd waarmee de app een rooster wist.
+### Schermtijden en screensaver
+
+Op Raspberry Pi OS Trixie met de standaard Labwc-desktop gaat het scherm standaard na 15 minuten zonder invoer in standby. Onder **Instellingen → Scherm en screensaver** kun je schooltijden inschakelen en voor iedere dag een begin- en eindtijd kiezen. De eindtijd moet op dezelfde dag na de begintijd liggen. Tijdens schooltijden blijft het scherm aan en verschijnt na één minuut zonder invoer een animatie met klok. Daarbuiten gaat het scherm na één minuut zonder invoer in standby; als het al langer inactief is, gebeurt dit bij het einde van de schooltijd. Wijzigingen gelden binnen enkele seconden. Uitschakelen van de schooltijden herstelt de standaard van 15 minuten.
+
+De Pi blijft aan. Aanraken of scannen zou het scherm weer moeten wekken; afhankelijk van het scherm en de aansluiting kan het ontwaken langer duren of kan een tweede scan nodig zijn. Andere scherm- of energiebesparingsinstellingen kunnen dit beïnvloeden. Op Bookworm wordt schermstandby niet door dit script ingesteld. De schermtijden staan los van de wachttijd waarmee de app een rooster wist. Als de app tijdelijk niet bereikbaar is, gebruikt het schermscript de standaard van 15 minuten.
+
+**Bestaande Trixie-installatie:** de dagelijkse app-update vervangt het schermscript niet. Werk na publicatie van deze versie het script eenmalig bij als dezelfde Pi-gebruiker en herstart daarna de Pi:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/phjdreef/merletsgo/main/scripts/screen-idle.sh \
+  -o "$HOME/.local/bin/merletsgo-screen-idle.new" &&
+sh -n "$HOME/.local/bin/merletsgo-screen-idle.new" &&
+install -m 700 "$HOME/.local/bin/merletsgo-screen-idle.new" "$HOME/.local/bin/merletsgo-screen-idle" &&
+rm "$HOME/.local/bin/merletsgo-screen-idle.new"
+```
+
+In de instellingen verschijnt een waarschuwing als het bijgewerkte schermscript niet actief is. Koppeling, instellingen en pincode blijven bij deze stap behouden.
 
 ### Chromium en Docker: gebruikte commando's
 

@@ -7,6 +7,68 @@ const oldAppointment = {
   locations: ["A101"],
 };
 
+test("slaat schooltijden per dag op en waarschuwt als het Pi-schermscript ontbreekt", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  const api = await mockAppApi(page, { screenAvailable: false });
+  await openApp(page);
+  await unlockSettings(page);
+  await page.getByLabel("Gebruik schooltijden voor het scherm").check();
+  await expect(page.getByRole("alert")).toContainText("schermscript op de Pi");
+  expect(await page.locator("footer fieldset").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.getByLabel("Dinsdag Begintijd").fill("08:00");
+  await page.getByLabel("Dinsdag Eindtijd").fill("07:00");
+  await page.getByRole("button", { name: "Schermtijden opslaan" }).click();
+  await expect(page.getByText("Vul geldige tijden in.", { exact: false })).toBeVisible();
+  expect(api.settings.screenSchedule).toBeUndefined();
+  await page.getByLabel("Dinsdag Eindtijd").fill("14:30");
+  await page.getByLabel("Woensdag", { exact: true }).uncheck();
+  await page.getByRole("button", { name: "Schermtijden opslaan" }).click();
+  await expect.poll(() => api.settings.screenSchedule?.days[1]?.start).toBe("08:00");
+  expect(api.settings.screenSchedule.days[1].end).toBe("14:30");
+  expect(api.settings.screenSchedule.days[2].enabled).toBe(false);
+  await page.getByLabel("Maandag Eindtijd").fill("13:30");
+  await page.locator("footer summary").click();
+  await unlockSettings(page);
+  await expect(page.getByLabel("Maandag Eindtijd")).toHaveValue("15:00");
+  await page.reload();
+  await unlockSettings(page);
+  await expect(page.getByLabel("Gebruik schooltijden voor het scherm")).toBeChecked();
+  await expect(page.getByLabel("Dinsdag Begintijd")).toHaveValue("08:00");
+  await expect(page.getByLabel("Dinsdag Eindtijd")).toHaveValue("14:30");
+  await expect(page.getByLabel("Woensdag", { exact: true })).not.toBeChecked();
+});
+
+test("toont de screensaver tijdens schooltijd en verwerkt een scan bij het ontwaken", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-14T08:00:00Z") });
+  const days = Array.from({ length: 7 }, () => ({ enabled: true, start: "07:30", end: "15:00" }));
+  const api = await mockAppApi(page, { settings: { screenSchedule: { enabled: true, days } } });
+  await openApp(page);
+  await expect(page.getByLabel("Leerlingcode")).toBeVisible();
+  await page.clock.runFor(60_100);
+  await expect(page.getByText("Raak het scherm aan of scan je pas")).toBeVisible();
+  await page.mouse.click(10, 10);
+  await expect(page.getByText("Raak het scherm aan of scan je pas")).toHaveCount(0);
+  await page.clock.runFor(60_100);
+  await expect(page.getByText("Raak het scherm aan of scan je pas")).toBeVisible();
+  await page.keyboard.type("1234567890");
+  await page.clock.runFor(350);
+  await waitForSchedules(api, 1);
+  expect(api.requests.schedules[0].student).toBe("1234567890");
+  await expect(page.getByText("Raak het scherm aan of scan je pas")).toHaveCount(0);
+});
+
+test("verbergt de screensaver zodra de schooltijd eindigt", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-14T13:58:50Z") });
+  const days = Array.from({ length: 7 }, () => ({ enabled: true, start: "07:30", end: "15:00" }));
+  await mockAppApi(page, { settings: { screenSchedule: { enabled: true, days } } });
+  await openApp(page);
+  await expect(page.getByLabel("Leerlingcode")).toBeVisible();
+  await page.clock.runFor(60_100);
+  await expect(page.getByText("Raak het scherm aan of scan je pas")).toBeVisible();
+  await page.clock.runFor(11_000);
+  await expect(page.getByText("Raak het scherm aan of scan je pas")).toHaveCount(0);
+});
+
 test("toont lesuren naast tijden en laat ontbrekende lesuren weg", async ({ page }) => {
   const monday = Date.parse("2026-12-14T07:30:00Z") / 1000;
   const tuesday = Date.parse("2026-12-15T07:30:00Z") / 1000;

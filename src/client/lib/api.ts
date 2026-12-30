@@ -68,6 +68,12 @@ export async function getBuild(): Promise<string> {
   return result.build;
 }
 
+export async function getScreenStatus(): Promise<boolean> {
+  const result = await post("screen/status");
+  if (typeof result.available !== "boolean") throw new LocalizedError("invalidServerResponse");
+  return result.available;
+}
+
 export async function getVoiceCapacity(): Promise<1 | 4> {
   const result = await post("speech/capacity");
   if (result.maxVoices !== 1 && result.maxVoices !== 4) throw new LocalizedError("invalidServerResponse");

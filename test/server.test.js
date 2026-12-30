@@ -100,6 +100,12 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
       body: JSON.stringify(data),
     });
     assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: null });
+    assert.equal((await fetch(`${origin}/screen-mode`)).status, 200);
+    assert.equal(await (await fetch(`${origin}/screen-mode`)).text(), "legacy");
+    assert.deepEqual(await (await settingsRequest("screen/status")).json(), { available: false });
+    await writeFile(join(home, ".merletsgo", "screen.ready"), "");
+    assert.deepEqual(await (await settingsRequest("screen/status")).json(), { available: true });
+    await unlink(join(home, ".merletsgo", "screen.ready"));
     assert.ok([1, 4].includes((await (await settingsRequest("speech/capacity")).json()).maxVoices));
     assert.deepEqual(await (await settingsRequest("admin/status")).json(), { configured: false });
     for (const path of ["settings/save", "connect", "disconnect", "kiosk/exit"]) {
@@ -124,6 +130,14 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
     await writeFile(join(home, ".merletsgo", "settings.json"), JSON.stringify(oldSettings));
     assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: { ...oldSettings, reminderMinutes: 5 } });
     const settings = { ...oldSettings, reminderMinutes: 12 };
+    const screenSchedule = { enabled: true, days: Array.from({ length: 7 }, () => ({ enabled: true, start: "07:30", end: "15:00" })) };
+    assert.equal((await settingsRequest("settings/save", { ...settings, screenSchedule: { ...screenSchedule, days: [] } })).status, 400);
+    assert.equal((await settingsRequest("settings/save", { ...settings, screenSchedule: {
+      ...screenSchedule, days: screenSchedule.days.map((day) => ({ ...day, end: "07:30" })),
+    } })).status, 400);
+    assert.equal((await settingsRequest("settings/save", { ...settings, screenSchedule })).status, 200);
+    assert.deepEqual((await (await settingsRequest("settings")).json()).settings.screenSchedule, screenSchedule);
+    assert.match(await (await fetch(`${origin}/screen-mode`)).text(), /^(school|outside)$/);
     assert.equal((await settingsRequest("settings/save", { ...settings, inactivitySeconds: 4 })).status, 400);
     for (const reminderMinutes of [0, 61, 1.5, null]) {
       assert.equal((await settingsRequest("settings/save", { ...settings, reminderMinutes })).status, 400);
@@ -132,7 +146,7 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
     assert.equal((await settingsRequest("settings/save", settings, false)).status, 401);
     assert.equal((await settingsRequest("settings/language", { language: "nl" }, false)).status, 200);
     assert.deepEqual((await (await settingsRequest("settings")).json()).settings, { ...settings, language: "nl" });
-    assert.equal((await settingsRequest("settings/save", settings)).status, 200);
+    assert.equal((await settingsRequest("settings/save", { ...settings, screenSchedule })).status, 200);
     assert.equal((await settingsRequest("kiosk/exit")).status, 400);
     const dataDir = join(home, ".merletsgo");
     await writeFile(join(dataDir, "kiosk.ready"), "");
@@ -156,7 +170,7 @@ test("serveert de gebouwde app lokaal en bewaart de API-beveiliging", { timeout:
       stdio: ["ignore", "pipe", "pipe"],
     });
     await once(child.stdout, "data");
-    assert.deepEqual(await (await settingsRequest("settings")).json(), { settings });
+    assert.deepEqual(await (await settingsRequest("settings")).json(), { settings: { ...settings, screenSchedule } });
     assert.equal((await settingsRequest("settings/save", settings)).status, 401);
     assert.deepEqual(await (await settingsRequest("admin/status")).json(), { configured: true });
     const login = await settingsRequest("admin/auth", { setup: false, pin: "123456" });

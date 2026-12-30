@@ -2,7 +2,8 @@ import { ChevronDown, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { translate as t } from "../../shared/i18n.js";
 import type { Language } from "../../shared/i18n.js";
-import type { Project, Settings } from "../../shared/types.js";
+import type { Project, ScreenSchedule, Settings } from "../../shared/types.js";
+import { ScreenSettings } from "./ScreenSettings.js";
 import { Input } from "./ui/input.js";
 import { Button } from "./ui/button.js";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "./ui/dropdown-menu.js";
@@ -17,12 +18,13 @@ interface Props {
   onProjectChange: (value: string, selected: boolean) => void;
   onInactivityChange: (value: number) => void;
   onReminderChange: (value: number) => void;
+  onScreenScheduleChange: (value: ScreenSchedule) => void;
   open: boolean;
   onToggle: () => void;
   onExitKiosk: () => void;
 }
 
-export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange, onReminderChange, open, onToggle, onExitKiosk }: Props) {
+export function ProjectSettings({ language, projects, projectMessage, settings, connected, onProjectChange, onInactivityChange, onReminderChange, onScreenScheduleChange, open, onToggle, onExitKiosk }: Props) {
   const [seconds, setSeconds] = useState(String(settings?.inactivitySeconds ?? 10));
   const [invalidSeconds, setInvalidSeconds] = useState(false);
   const [minutes, setMinutes] = useState(String(settings?.reminderMinutes ?? 5));
@@ -74,6 +76,7 @@ export function ProjectSettings({ language, projects, projectMessage, settings, 
             <Input type="number" min={1} max={60} step={1} className="h-11 rounded-lg bg-white py-2 text-sm" value={minutes} disabled={!settings} aria-invalid={invalidMinutes} onChange={(event) => { setMinutes(event.target.value); setInvalidMinutes(false); }} onBlur={saveMinutes} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
           </label>
           {invalidMinutes && <p className="text-sm text-[#963d35]" role="alert">{t(language, "invalidReminderMinutes")}</p>}
+          {settings && <ScreenSettings language={language} schedule={settings.screenSchedule} open={open} onChange={onScreenScheduleChange} />}
           <div>
             <Button type="button" variant="outline" className="min-h-11 w-full" disabled={previewState === "loading"} onClick={() => void playPreview()}>{t(language, previewState === "loading" ? "speechPreviewLoading" : "speechPreview")}</Button>
             {previewState === "error" && <p className="mt-1 text-sm text-[#963d35]" role="alert">{t(language, "speechPreviewError")}</p>}

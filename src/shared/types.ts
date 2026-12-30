@@ -31,16 +31,37 @@ export interface ScheduleInput {
   project: string;
 }
 
+export interface ScreenDay {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
+
+export interface ScreenSchedule {
+  enabled: boolean;
+  days: ScreenDay[];
+}
+
 export interface Settings {
   language: "nl" | "en";
   inactivitySeconds: number;
   reminderMinutes: number;
   project: string;
   selectedProject: string;
+  screenSchedule?: ScreenSchedule;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function isScreenSchedule(value: unknown): value is ScreenSchedule {
+  return isRecord(value) && typeof value.enabled === "boolean" &&
+    Array.isArray(value.days) && value.days.length === 7 &&
+    value.days.every((day: unknown) => isRecord(day) && typeof day.enabled === "boolean" &&
+      typeof day.start === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(day.start) &&
+      typeof day.end === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(day.end) &&
+      (!day.enabled || day.start < day.end));
 }
 
 export function isSettings(value: unknown): value is Settings {
@@ -51,5 +72,6 @@ export function isSettings(value: unknown): value is Settings {
     value.reminderMinutes >= 1 && value.reminderMinutes <= 60 &&
     typeof value.project === "string" && value.project.length <= 64 &&
     typeof value.selectedProject === "string" && value.selectedProject.length <= 64 &&
-    (value.selectedProject === "" || value.selectedProject === value.project);
+    (value.selectedProject === "" || value.selectedProject === value.project) &&
+    (value.screenSchedule === undefined || isScreenSchedule(value.screenSchedule));
 }

@@ -8,10 +8,12 @@ import { ScheduleForm } from "./components/ScheduleForm.js";
 import { AppointmentList } from "./components/AppointmentList.js";
 import { AppFooter } from "./components/AppFooter.js";
 import { PinDialog } from "./components/PinDialog.js";
+import { ScreenSaver } from "./components/ScreenSaver.js";
 import type { AppStatus } from "./components/AppFooter.js";
 import { Button } from "./components/ui/button.js";
 import { useSettings } from "./lib/useSettings.js";
 import { useAppUpdates } from "./lib/useAppUpdates.js";
+import { useScreenSaver } from "./lib/useScreenSaver.js";
 import * as api from "./lib/api.js";
 import { prepareVoices } from "./lib/speech.js";
 
@@ -223,6 +225,11 @@ export default function App() {
     setSearchCollapsed(false);
     setResetVersion((version) => version + 1);
   }, [invalidateSchedule]);
+  const screenSaver = useScreenSaver(
+    settings?.screenSchedule,
+    status.state !== "connected" || !!loadError || !!error || busy || loadingSchedule || checkingPin || !!adminAction || !!pinPrompt,
+    nextStudent,
+  );
 
   useEffect(() => {
     if (appointments === null && !scheduleFailed) return;
@@ -302,8 +309,9 @@ export default function App() {
             {(loadingSchedule || appointments !== null) && <AppointmentList language={language} appointments={appointments} loading={loadingSchedule} week={scheduleWeek} reminderMinutes={settings.reminderMinutes} />}
           </>}
       </main>
-      <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule || checkingPin} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onReminderChange={(value) => updateSettings({ reminderMinutes: value })} onDisconnect={() => void requestAdmin("disconnect")} settingsOpen={adminAction === "settings"} onSettingsToggle={() => adminAction === "settings" ? closeAdmin() : void requestAdmin("settings")} onExitKiosk={() => void requestAdmin("kiosk")} />
+      <AppFooter language={language} status={status} settings={settings} projects={projects} projectMessage={projectMessage ? t(language, projectMessage.key, projectMessage.params) : ""} busy={busy || loadingSchedule || checkingPin} resetVersion={resetVersion} onLanguageChange={changeLanguage} onProjectChange={(value, selected) => { invalidateSchedule(); updateSettings({ project: value, selectedProject: selected ? value : "" }); }} onInactivityChange={(value) => updateSettings({ inactivitySeconds: value })} onReminderChange={(value) => updateSettings({ reminderMinutes: value })} onScreenScheduleChange={(value) => updateSettings({ screenSchedule: value })} onDisconnect={() => void requestAdmin("disconnect")} settingsOpen={adminAction === "settings"} onSettingsToggle={() => adminAction === "settings" ? closeAdmin() : void requestAdmin("settings")} onExitKiosk={() => void requestAdmin("kiosk")} />
       {pinPrompt && <PinDialog key={`${pinPrompt.action}-${String(pinPrompt.configured)}`} language={language} configured={pinPrompt.configured} onCancel={closeAdmin} onSuccess={adminAuthenticated} />}
+      {screenSaver && <ScreenSaver language={language} />}
     </div>
   );
 }
